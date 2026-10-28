@@ -1,4 +1,12 @@
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { createPortal } from "react-dom"
 
 const control =
@@ -195,6 +203,28 @@ export function Popover({
           </div>,
           document.body,
         )}
+    </div>
+  )
+}
+
+// The brand loader (docs/brand.md) at 40px; the classes and the #bh-blade symbol live in index.html.
+export function Loader({ label = "Carregando" }: { label?: string }) {
+  return (
+    <div className="grid min-h-40 place-items-center">
+      <svg
+        viewBox="0 0 100 100"
+        className="bh-loader size-10 text-text"
+        fill="currentColor"
+        role="progressbar"
+        aria-label={label}
+      >
+        <circle className="bh-core" cx="50" cy="50" r="19" />
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <g key={i} transform={`rotate(${i * 60} 50 50)`}>
+            <use className="bh-blade" href="#bh-blade" style={{ "--i": i } as CSSProperties} />
+          </g>
+        ))}
+      </svg>
     </div>
   )
 }

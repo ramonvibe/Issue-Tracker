@@ -33,9 +33,11 @@ let tempNumber = 0
 
 // Every mutation applies its effect to the cache first (well under 100 ms), rolls back if the server
 // refuses, and refetches afterwards so the cache converges on the server's truth (R32).
-export function useTaskMutations(projectId: number) {
+export function useTaskMutations(projectId: number, view: string = "current") {
   const queryClient = useQueryClient()
-  const boardKey = ["board", projectId]
+  const boardKey = ["board", projectId, view]
+  // Mutation keys omit the view: they count together whatever Concluído filter is on screen.
+  const mutationKey = ["board", projectId]
   const param = { id: String(projectId) }
 
   const optimistic = async (apply: (b: Board) => Board) => {
@@ -50,9 +52,10 @@ export function useTaskMutations(projectId: number) {
   // Refetch only after the last in-flight mutation: an earlier response would erase later optimistic cards.
   const refresh = () => {
     // Prefix match: creates and moves of this board count together.
-    if (queryClient.isMutating({ mutationKey: boardKey }) <= 1) {
+    if (queryClient.isMutating({ mutationKey }) <= 1) {
       return Promise.all([
-        queryClient.invalidateQueries({ queryKey: boardKey }),
+        queryClient.invalidateQueries({ queryKey: mutationKey }),
+        queryClient.invalidateQueries({ queryKey: ["metrics", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["task", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["graveyard", projectId] }),
       ])
@@ -61,7 +64,7 @@ export function useTaskMutations(projectId: number) {
 
   return {
     create: useMutation({
-      mutationKey: [...boardKey, "create"],
+      mutationKey: [...mutationKey, "create"],
       mutationFn: (title: string) => unwrap(api.projects[":id"].tasks.$post({ param, json: { title } })),
       onMutate: (raw) => {
         // R6 R1: same parsing as the server, with the cached people list.
@@ -77,6 +80,9 @@ export function useTaskMutations(projectId: number) {
             number: --tempNumber,
             title,
             position: "",
+            versionId: null,
+            versionName: null,
+            pastVersions: [],
             assigneeId,
             priority: null,
             dueDate: null,
@@ -88,7 +94,7 @@ export function useTaskMutations(projectId: number) {
       onSettled: () => refresh(),
     }),
     move: useMutation({
-      mutationKey: [...boardKey, "move"],
+      mutationKey: [...mutationKey, "move"],
       mutationFn: ({ number, ...json }: { number: number; status: Status } & Placement) =>
         unwrap(api.projects[":id"].tasks[":n"].move.$post({ param: { ...param, n: String(number) }, json })),
       onMutate: ({ number, status, after, before }) =>
@@ -98,7 +104,7 @@ export function useTaskMutations(projectId: number) {
     }),
     // R5 R8 R9: title, assignee and optional fields; the card and the open panel update at once.
     patch: useMutation({
-      mutationKey: [...boardKey, "patch"],
+      mutationKey: [...mutationKey, "patch"],
       mutationFn: ({ number, ...json }: { number: number } & TaskPatch) =>
         unwrap(api.projects[":id"].tasks[":n"].$patch({ param: { ...param, n: String(number) }, json })),
       onMutate: async ({ number, ...fields }) => {
@@ -122,7 +128,7 @@ export function useTaskMutations(projectId: number) {
     }),
     // R36: burying is immediate; the toast offers "Desfazer" (restore).
     bury: useMutation({
-      mutationKey: [...boardKey, "bury"],
+      mutationKey: [...mutationKey, "bury"],
       mutationFn: (number: number) =>
         unwrap(api.projects[":id"].tasks[":n"].archive.$post({ param: { ...param, n: String(number) } })),
       onMutate: (number) => optimistic((b) => removeCard(b, number)),
@@ -130,20 +136,38 @@ export function useTaskMutations(projectId: number) {
       onSettled: () => refresh(),
     }),
     restore: useMutation({
-      mutationKey: [...boardKey, "restore"],
+      mutationKey: [...mutationKey, "restore"],
       mutationFn: (number: number) =>
         unwrap(api.projects[":id"].tasks[":n"].restore.$post({ param: { ...param, n: String(number) } })),
       onSettled: () => refresh(),
     }),
     remove: useMutation({
-      mutationKey: [...boardKey, "remove"],
+      mutationKey: [...mutationKey, "remove"],
       mutationFn: (number: number) =>
         unwrap(api.projects[":id"].tasks[":n"].$delete({ param: { ...param, n: String(number) } })),
       onSettled: () => refresh(),
     }),
+    // R19 R20: no optimistic update; the server decides (empty version, duplicate name).
+    closeVersion: useMutation({
+      mutationKey: [...mutationKey, "version"],
+      mutationFn: (name: string) =>
+        unwrap(api.projects[":id"].versions.close.$post({ param, json: { name } })),
+      onSettled: () => refresh(),
+    }),
+    renameVersion: useMutation({
+      mutationKey: [...mutationKey, "version"],
+      mutationFn: ({ id, name }: { id: number; name: string }) =>
+        unwrap(
+          api.projects[":id"].versions[":versionId"].$patch({
+            param: { ...param, versionId: String(id) },
+            json: { name },
+          }),
+        ),
+      onSettled: () => refresh(),
+    }),
     // R39
     project: useMutation({
-      mutationKey: [...boardKey, "project"],
+      mutationKey: [...mutationKey, "project"],
       mutationFn: (json: { name?: string; ghostsInMetrics?: boolean }) =>
         unwrap(api.projects[":id"].$patch({ param, json })),
       onMutate: (json) => optimistic((b) => ({ ...b, project: { ...b.project, ...json } })),

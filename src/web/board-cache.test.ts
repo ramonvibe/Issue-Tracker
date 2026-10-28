@@ -8,6 +8,9 @@ const card = (number: number) => ({
   assigneeId: null,
   priority: null,
   dueDate: null,
+  versionId: null,
+  versionName: null,
+  pastVersions: [],
 })
 const board = (): Board =>
   ({
@@ -20,6 +23,16 @@ const numbers = (b: Board) =>
   Object.fromEntries(Object.entries(b.columns).map(([k, v]) => [k, v.map((c) => c.number)]))
 
 describe("moveCard", () => {
+  test("R15 R16 entering done stamps the current version, leaving it clears the stamp", () => {
+    const into = moveCard(board(), 1, "done")
+    expect(into.columns.done[0]).toMatchObject({ versionId: 1, versionName: "v1" })
+    const out = moveCard(into, 1, "doing")
+    expect(out.columns.doing[0]).toMatchObject({ versionId: null, versionName: null })
+    // Reordering inside done keeps the version it already had.
+    const kept = moveCard({ ...into, version: { id: 2, name: "v2" } }, 1, "done")
+    expect(kept.columns.done[0]).toMatchObject({ versionId: 1, versionName: "v1" })
+  })
+
   test("goes to the top of the target column by default and leaves the input untouched", () => {
     const before = board()
     const after = moveCard(before, 1, "doing")

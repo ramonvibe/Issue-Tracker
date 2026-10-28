@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm"
 import { beforeEach, describe, expect, test } from "vitest"
 import { createUser } from "./auth.ts"
 import { createProject } from "./projects.ts"
-import { tasks, taskTransitions, versions } from "./schema.ts"
+import { taskGhosts, tasks, taskTransitions, versions } from "./schema.ts"
 import { board, createTask, getTask, moveInput, moveTask, taskInput } from "./tasks.ts"
 import { db } from "./test/db.ts"
 
@@ -145,22 +145,54 @@ describe("move", () => {
     expect((await db.select().from(tasks))[0]?.versionId).toBe((await currentVersion()).id)
   })
 
-  test("R16 reopening a task of a closed version is refused for now (ghosts arrive in bolt 4)", async () => {
+  test("R17 R17a CA4 reopening a task of a closed version leaves a ghost there and clears its version", async () => {
     await create("A")
     await move(1, "done")
-    // Direct DB setup: close v1 and open v2 (closing versions has no API yet).
+    const [doneAt] = (await transitions(1)).filter((t) => t.to === "done").map((t) => t.at)
+    // Direct DB setup: close v1 and open v2 (versions.test.ts covers the real close).
     await db.update(versions).set({ closedAt: sql`now()` }).where(eq(versions.projectId, projectId))
     await db.insert(versions).values({ projectId, name: "v2" })
-    await expect(move(1, "doing")).rejects.toMatchObject({ status: 409, code: "version_closed" })
+    const v1 = (await board(db, projectId)).versions.find((v) => v.name === "v1")?.id as number
+
+    await move(1, "doing")
     const [task] = await db.select().from(tasks)
-    expect(task).toMatchObject({ status: "done" })
-    expect(task?.versionId).not.toBeNull()
-    expect(await transitions(1)).toHaveLength(2)
-    // Concluído shows the current version only, so the old task is off the board.
-    expect(await column("done")).toEqual([])
+    expect(task).toMatchObject({ status: "doing", versionId: null })
+    const [ghost] = await db.select().from(taskGhosts)
+    expect(ghost).toMatchObject({ versionId: v1, completedAt: doneAt })
+
+    // The closed version keeps showing it, as a ghost; the current Concluído does not.
+    const old = await board(db, projectId, v1)
+    expect(old.columns.done).toEqual([])
+    expect(old.ghosts).toMatchObject([{ number: 1, title: "A", versionName: "v1" }])
+    expect((await board(db, projectId)).ghosts).toEqual([])
+
+    // Done again in v2: the card shows where it was done before.
+    await move(1, "done")
+    const now = await board(db, projectId)
+    expect(now.columns.done).toMatchObject([{ number: 1, versionName: "v2", pastVersions: ["v1"] }])
+    expect((await board(db, projectId, "all")).ghosts).toHaveLength(1)
+    expect((await getTask(db, projectId, 1)).pastVersions).toEqual(["v1"])
+  })
+
+  test("R16 leaving done in the current version leaves no ghost", async () => {
+    await create("A")
+    await move(1, "done")
+    await move(1, "todo")
+    expect(await db.select().from(taskGhosts)).toEqual([])
+  })
+
+  test("R18 Concluído filtra por versão: atual por padrão, uma versão específica ou todas", async () => {
+    await create("A")
+    await move(1, "done")
+    await db.update(versions).set({ closedAt: sql`now()` }).where(eq(versions.projectId, projectId))
+    await db.insert(versions).values({ projectId, name: "v2" })
     await create("B")
     await move(2, "done")
+    const v1 = (await board(db, projectId)).versions.find((v) => v.name === "v1")?.id as number
     expect(await column("done")).toEqual([2])
+    expect((await board(db, projectId, v1)).columns.done.map((c) => c.number)).toEqual([1])
+    expect((await board(db, projectId, "all")).columns.done.map((c) => c.number).sort()).toEqual([1, 2])
+    await expect(board(db, projectId, 999_999)).rejects.toMatchObject({ status: 404 })
   })
 
   test("the CHECK constraint rejects done without a version and a version outside done", async () => {

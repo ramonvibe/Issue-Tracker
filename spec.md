@@ -56,13 +56,13 @@ Invariantes, garantidas pelo banco:
 - **R1** O campo rápido no topo do board cria a task ao receber título + Enter. O título é validado (1 a 240 caracteres) **depois** de removidas as menções.
 - **R2** Uma task nova nasce em `todo`, no topo da coluna, e gera a transição `NULL → todo` com `at = created_at`.
 - **R3** O número da task é o próximo do projeto. Duas criações ao mesmo tempo nunca recebem o mesmo número (lock na linha do projeto).
-- **R4** Depois de criar, o campo fica focado e vazio, pronto para a próxima task. Com o campo vazio, Esc move o foco para a última task criada.
+- **R4** Depois de criar, o campo fica focado e vazio, pronto para a próxima task. Com o campo vazio, Esc move o foco para a última task criada (ou, se não houver, para a primeira de A fazer). Com texto, Esc limpa o campo.
 
 ### Atribuição
 
 - **R5** Uma task tem no máximo um responsável, e pode não ter nenhum.
 - **R6** Menção inline: um token `@handle` no início do título ou depois de um espaço, que corresponda a um usuário existente (sem diferenciar maiúsculas), atribui a task a esse usuário e sai do título. Se houver várias menções válidas, vale a última, e todas saem do título. Uma menção sem usuário correspondente fica no título como texto, sem erro.
-- **R7** Ao digitar `@` no campo rápido, aparece um autocomplete de pessoas. Tab ou Enter completa.
+- **R7** Ao digitar `@` no campo rápido, aparece um autocomplete de pessoas. Tab ou Enter completa. Exceção: se o texto digitado já é o handle inteiro, Enter cria a task (senão o CA1 precisaria de dois Enters).
 - **R8** Avatar no card: se a task não tem responsável, 1 clique no avatar vazio atribui a task a quem clicou. Se já tem, o clique abre a lista de pessoas, com "Ninguém" no fim.
 
 ### Campos opcionais
@@ -120,13 +120,13 @@ Regras:
 
 ### Pessoas e acesso
 
-- **R34** O primeiro acesso cria a conta de administrador. As outras pessoas entram por um link de convite gerado pelo admin, e definem nome e senha ao entrar. O link vale 7 dias e serve uma vez **[D]**.
+- **R34** O primeiro acesso cria a conta de administrador. As outras pessoas entram por um link de convite gerado pelo admin, e definem nome e senha ao entrar. O link vale 7 dias e serve uma vez **[D]**. Link inválido, usado ou vencido responde 410 com uma mensagem única.
 - **R35** Todo usuário logado vê e edita todos os projetos. Não há permissão por projeto.
 
 ### Cemitério e exclusão
 
 - **R36** "Enterrar" (no painel, ou tecla `#` no card focado) arquiva a task: some do board e das métricas e vai para o Cemitério, sem confirmação, com "Desfazer" no aviso. Coluna e versão continuam como estavam **[D]**.
-- **R37** O Cemitério (gaveta aberta pelo cabeçalho do board, com contador) lista as tasks arquivadas, da mais recente para a mais antiga. Cada uma tem "Ressuscitar" (volta para a coluna em que estava) e "Excluir".
+- **R37** O Cemitério (gaveta aberta pelo cabeçalho do board, com contador) lista as tasks arquivadas, da mais recente para a mais antiga. Cada uma tem "Ressuscitar" (volta para o topo da coluna em que estava; "Desfazer" faz o mesmo) e "Excluir".
 - **R38** "Excluir" pede confirmação e remove a task de vez, com transições e fantasmas. Só existe no Cemitério **[D]**.
 
 ### Configurações do projeto
@@ -204,3 +204,7 @@ As transições são gravadas desde o bolt 1, então o bolt 5 não precisa de mi
 - Excluir só existe dentro do Cemitério (fluxo: abandonar, enterrar, excluir).
 - Link de convite vale 7 dias e uma única vez.
 - Efeitos 3D: vórtice ao concluir e inclinação ao arrastar.
+- Nome provisório do produto: Horizonte.
+- Atalhos extras: `a` atribui a mim (ou tira, se já sou eu), `#` enterra, `m` alterna Board/Métricas.
+- Enterrar, ressuscitar e excluir não gravam transição (não são mudança de coluna).
+- Tempo real: um evento remoto que chega durante um arrasto espera o arrasto terminar.

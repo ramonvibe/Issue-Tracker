@@ -6,7 +6,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { HTTPException } from "hono/http-exception"
 import { streamSSE } from "hono/streaming"
-import type { z } from "zod"
+import { z } from "zod"
 import {
   login,
   loginInput,
@@ -22,6 +22,7 @@ import type { DB } from "./db.ts"
 import { AppError } from "./errors.ts"
 import { publish, subscribe } from "./events.ts"
 import { acceptInvite, checkInvite, createInvite } from "./invites.ts"
+import { metricsQuery, projectMetrics } from "./metrics-query.ts"
 import {
   createProject,
   getProject,
@@ -33,6 +34,14 @@ import {
 import { archiveTask, deleteTask, graveyard, patchInput, restoreTask, updateTask } from "./task-edit.ts"
 import { board, createTask, getTask, moveInput, moveTask, taskInput } from "./tasks.ts"
 import { listUsers, profileInput, updateProfile } from "./users.ts"
+import {
+  closeInput,
+  closeVersion,
+  listVersions,
+  renameInput,
+  renameVersion,
+  suggestNextName,
+} from "./versions.ts"
 
 export type AppConfig = {
   db: DB
@@ -60,6 +69,16 @@ const json = <T extends z.ZodType>(schema: T) =>
       throw new AppError(422, "validation", result.error.issues[0]?.message ?? "Dados inválidos")
     }
   })
+
+const query = <T extends z.ZodType>(schema: T) =>
+  zValidator("query", schema, (result) => {
+    if (!result.success) {
+      throw new AppError(422, "validation", result.error.issues[0]?.message ?? "Filtro inválido")
+    }
+  })
+
+// R18: the Concluído filter, `?v=<id>|all`; absent means the current version.
+const boardQuery = z.object({ v: z.union([z.literal("all"), z.coerce.number().int().positive()]).optional() })
 
 // Path params arrive as strings; anything but a positive integer is a 404 rather than a database error.
 const intParam = (c: Context, name: string, message: string) => {
@@ -196,7 +215,36 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
         unsubscribe()
       })
     })
-    .get("/projects/:id/board", async (c) => c.json(await board(db, projectId(c))))
+    .get("/projects/:id/board", query(boardQuery), async (c) =>
+      c.json(await board(db, projectId(c), c.req.valid("query").v)),
+    )
+    .get("/projects/:id/metrics", query(metricsQuery), async (c) =>
+      c.json(await projectMetrics(db, projectId(c), c.req.valid("query"))),
+    )
+    .get("/projects/:id/versions", async (c) => c.json(await listVersions(db, projectId(c))))
+    .get("/projects/:id/versions/next-name", async (c) =>
+      c.json({ name: await suggestNextName(db, projectId(c)) }),
+    )
+    .post("/projects/:id/versions/close", json(closeInput), async (c) => {
+      const id = projectId(c)
+      const { closed, opened } = await closeVersion(db, id, c.req.valid("json"))
+      emit(c, id, "version")
+      return c.json({
+        closed: { id: closed.id, name: closed.name },
+        opened: { id: opened.id, name: opened.name },
+      })
+    })
+    .patch("/projects/:id/versions/:versionId", json(renameInput), async (c) => {
+      const id = projectId(c)
+      const version = await renameVersion(
+        db,
+        id,
+        intParam(c, "versionId", "Versão não encontrada"),
+        c.req.valid("json"),
+      )
+      emit(c, id, "version")
+      return c.json({ id: version.id, name: version.name })
+    })
     .get("/projects/:id/graveyard", async (c) => c.json(await graveyard(db, projectId(c))))
     .post("/projects/:id/tasks", json(taskInput), async (c) => {
       const id = projectId(c)

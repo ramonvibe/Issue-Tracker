@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { BoardPage, MetricsPlaceholder } from "./board.tsx"
+import { BoardPage } from "./board.tsx"
 import { InvitePage } from "./invite.tsx"
 import { AuthedLayout, LoginPage } from "./login.tsx"
+import { MetricsPage } from "./metrics-route.tsx"
 import { ProjectsPage } from "./projects.tsx"
+import { boardSearch, metricsSearch } from "./search.ts"
 import "./styles.css"
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 10_000 } } })
@@ -16,13 +18,18 @@ const invite = createRoute({ getParentRoute: () => root, path: "/convite/$token"
 const authed = createRoute({ getParentRoute: () => root, id: "authed", component: AuthedLayout })
 const projects = createRoute({ getParentRoute: () => authed, path: "/", component: ProjectsPage })
 // The task panel (/p/$id/t/$n) is a child route that renders nothing itself: BoardPage reads the param and draws the drawer.
-const board = createRoute({ getParentRoute: () => authed, path: "p/$id", component: BoardPage })
+const board = createRoute({
+  getParentRoute: () => authed,
+  path: "p/$id",
+  validateSearch: boardSearch,
+  component: BoardPage,
+})
 const panel = createRoute({ getParentRoute: () => board, path: "t/$n" })
-// Reserved for the metrics bolt.
 const metrics = createRoute({
   getParentRoute: () => authed,
   path: "p/$id/metricas",
-  component: MetricsPlaceholder,
+  validateSearch: metricsSearch,
+  component: MetricsPage,
 })
 
 const router = createRouter({

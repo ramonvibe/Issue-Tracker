@@ -23,6 +23,16 @@ export function moveCard(board: Board, number: number, status: Status, at: Place
     ]),
   ) as Board["columns"]
   if (moving) {
+    // R15 R16: entering done stamps the current version; leaving it clears the stamp (the ghost comes with the refetch).
+    const was = Object.entries(board.columns).find(([, cards]) => cards.some((c) => c.number === number))?.[0]
+    if (was !== status) {
+      const stamped = status === "done"
+      moving = {
+        ...moving,
+        versionId: stamped ? board.version.id : null,
+        versionName: stamped ? board.version.name : null,
+      }
+    }
     const target = columns[status]
     const anchor = target.findIndex((c) => c.number === (at.after ?? at.before))
     const index = anchor < 0 ? 0 : at.after ? anchor + 1 : anchor

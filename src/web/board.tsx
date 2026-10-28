@@ -11,8 +11,8 @@ import {
 } from "@dnd-kit/core"
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { useQuery } from "@tanstack/react-query"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { api, unwrap } from "./api.ts"
 import { type Board, type Card, moveCard, type Placement } from "./board-cache.ts"
@@ -22,9 +22,12 @@ import { Graveyard } from "./graveyard.tsx"
 import { InviteButton, ProjectSettings } from "./header-actions.tsx"
 import { TaskPanel } from "./panel.tsx"
 import { AssigneePicker, Avatar, EmptyAvatar, type User, useMe, useUsers } from "./people.tsx"
+import { ProjectHeader } from "./project-header.tsx"
 import { QuickCreate } from "./quick-create.tsx"
+import type { View } from "./search.ts"
 import { COLUMNS, PRIORITY_LABEL, STATUS_LABEL, type Status, useTaskMutations } from "./tasks.ts"
 import { Button, ErrorText, Toast, type ToastMessage, usePrefersReducedMotion } from "./ui.tsx"
+import { CloseVersion, VersionSelect } from "./versions.tsx"
 
 type Columns = Board["columns"]
 
@@ -38,31 +41,30 @@ const neighbours = (cards: Card[], number: number): Placement => {
   return { after: cards[i - 1]?.number, before: cards[i + 1]?.number }
 }
 const cardElement = (number: number, status?: Status) =>
-  document.querySelector<HTMLElement>(`${status ? `#col-${status} + ul ` : ""}[data-number="${number}"]`)
-
-export function MetricsPlaceholder() {
-  const { id } = useParams({ strict: false })
-  return (
-    <main className="mx-auto grid max-w-3xl gap-3 px-4 py-10">
-      <h1 className="text-xl font-semibold">Métricas</h1>
-      <p className="text-sm text-muted">Em breve.</p>
-      <Link to="/p/$id" params={{ id: id ?? "" }} className="text-sm text-accent">
-        Voltar ao board
-      </Link>
-    </main>
+  document.querySelector<HTMLElement>(
+    `${status ? `[aria-labelledby="col-${status}"] ` : ""}[data-number="${number}"]`,
   )
-}
 
 export function BoardPage() {
   const { id, n } = useParams({ strict: false })
   const projectId = Number(id)
   const openNumber = n ? Number(n) : undefined
   const navigate = useNavigate()
+  // R18: the Concluído filter lives in the URL (?v=<id>|all); absent means the current version.
+  const { v } = useSearch({ strict: false })
+  const viewKey = v === undefined ? "current" : String(v)
   const board = useQuery<Board>({
-    queryKey: ["board", projectId],
-    queryFn: () => unwrap(api.projects[":id"].board.$get({ param: { id: String(projectId) } })),
+    queryKey: ["board", projectId, viewKey],
+    queryFn: () =>
+      unwrap(
+        api.projects[":id"].board.$get({
+          param: { id: String(projectId) },
+          query: v === undefined ? {} : { v: String(v) },
+        }),
+      ),
+    placeholderData: keepPreviousData,
   })
-  const mutations = useTaskMutations(projectId)
+  const mutations = useTaskMutations(projectId, viewKey)
   const users = useUsers().data ?? []
   const me = useMe().data
   const input = useRef<HTMLInputElement>(null)
@@ -107,6 +109,20 @@ export function BoardPage() {
         showError(e)
       },
     )
+  }
+
+  const selectView = (next: View) =>
+    navigate({
+      to: "/p/$id",
+      params: { id: String(projectId) },
+      search: next === board.data?.version.id ? {} : { v: next },
+    })
+
+  // R19: closing switches Concluído back to the new current version (no `v` in the URL).
+  const closeCurrentVersion = async (name: string) => {
+    const { closed, opened } = await mutations.closeVersion.mutateAsync(name)
+    await navigate({ to: "/p/$id", params: { id: String(projectId) }, search: {}, replace: true })
+    setToast({ text: `${closed.name} fechada · ${opened.name} aberta`, tone: "ok" })
   }
 
   const create = (title: string) => {
@@ -189,6 +205,11 @@ export function BoardPage() {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
       if (openNumber !== undefined || graveyardOpen) return // an open drawer owns the keyboard
       if ((e.target as HTMLElement).closest?.("[data-popover-panel]")) return
+      if (e.key === "m") {
+        e.preventDefault()
+        navigate({ to: "/p/$id/metricas", params: { id: String(projectId) } })
+        return
+      }
       // The card (or its avatar button) that has focus.
       const current =
         Number(
@@ -251,7 +272,14 @@ export function BoardPage() {
       </main>
     )
   }
-  const { project, version, archivedCount } = board.data
+  const { project, version, versions, ghosts, archivedCount } = board.data
+  const selected = v ?? version.id
+  // R21: known from the cards when Concluído shows the current version (or all); a closed version's view
+  // cannot tell, so the button stays enabled there and the server answers 422.
+  const canClose =
+    selected !== "all" && selected !== version.id
+      ? true
+      : columns.done.some((c) => c.versionId === version.id)
   const view = drag?.columns ?? columns
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
@@ -314,38 +342,33 @@ export function BoardPage() {
         if (justDragged.current) e.preventDefault()
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex items-center gap-2.5">
-          <Link to="/" className="text-sm text-muted hover:text-text">
-            Projetos
-          </Link>
-          <span aria-hidden="true" className="text-muted/50">
-            /
+      <ProjectHeader
+        projectId={projectId}
+        name={project.name}
+        active="board"
+        legend={
+          <p className="hidden items-center gap-1.5 text-xs text-muted 2xl:flex">
+            <kbd>c</kbd> nova <span aria-hidden="true">·</span> <kbd>j</kbd>
+            <kbd>k</kbd> navegar <span aria-hidden="true">·</span> <kbd>h</kbd>
+            <kbd>l</kbd> / <kbd>1</kbd>–<kbd>3</kbd> mover <span aria-hidden="true">·</span> <kbd>Enter</kbd>{" "}
+            abrir <span aria-hidden="true">·</span> <kbd>a</kbd> atribuir a mim{" "}
+            <span aria-hidden="true">·</span> <kbd>#</kbd> enterrar <span aria-hidden="true">·</span>{" "}
+            <kbd>m</kbd> métricas
+          </p>
+        }
+      >
+        <Button variant="ghost" className="h-8 gap-1.5 px-2.5" onClick={() => setGraveyardOpen(true)}>
+          Cemitério
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-2 px-1.5 text-xs tabular-nums text-muted">
+            {archivedCount}
           </span>
-          <h1 className="text-base font-semibold">{project.name}</h1>
-        </div>
-        <p className="hidden items-center gap-1.5 text-xs text-muted xl:flex">
-          <kbd>c</kbd> nova <span aria-hidden="true">·</span> <kbd>j</kbd>
-          <kbd>k</kbd> navegar <span aria-hidden="true">·</span> <kbd>h</kbd>
-          <kbd>l</kbd> / <kbd>1</kbd>–<kbd>3</kbd> mover <span aria-hidden="true">·</span> <kbd>Enter</kbd>{" "}
-          abrir <span aria-hidden="true">·</span> <kbd>a</kbd> atribuir a mim{" "}
-          <span aria-hidden="true">·</span> <kbd>#</kbd> enterrar
-        </p>
-        <div className="flex items-center gap-1">
-          <InviteButton />
-          <Button variant="ghost" className="h-8 gap-1.5 px-2.5" onClick={() => setGraveyardOpen(true)}>
-            Cemitério
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-2 px-1.5 text-xs tabular-nums text-muted">
-              {archivedCount}
-            </span>
-          </Button>
-          <ProjectSettings
-            name={project.name}
-            ghostsInMetrics={project.ghostsInMetrics}
-            onSave={(patch) => mutations.project.mutateAsync(patch)}
-          />
-        </div>
-      </div>
+        </Button>
+        <ProjectSettings
+          name={project.name}
+          ghostsInMetrics={project.ghostsInMetrics}
+          onSave={(patch) => mutations.project.mutateAsync(patch)}
+        />
+      </ProjectHeader>
       <QuickCreate inputRef={input} users={users} onCreate={create} onEscapeEmpty={focusLast} />
       <p aria-live="polite" className="sr-only">
         {message}
@@ -365,7 +388,24 @@ export function BoardPage() {
               status={status}
               title={title}
               count={view[status].length}
-              badge={status === "done" ? version.name : undefined}
+              controls={
+                status === "done" && (
+                  <>
+                    <VersionSelect
+                      versions={versions}
+                      selected={selected}
+                      onSelect={selectView}
+                      onRename={(id, name) => mutations.renameVersion.mutateAsync({ id, name })}
+                    />
+                    <CloseVersion
+                      projectId={projectId}
+                      currentName={version.name}
+                      enabled={canClose}
+                      onClose={closeCurrentVersion}
+                    />
+                  </>
+                )
+              }
             >
               <SortableContext
                 items={view[status].map((c) => String(c.number))}
@@ -380,10 +420,22 @@ export function BoardPage() {
                     users={users}
                     meId={me?.id}
                     onAssign={assign}
+                    versionChip={status === "done" && selected === "all"}
                   />
                 ))}
               </SortableContext>
-              {view[status].length === 0 && (
+              {/* R17: ghosts of the shown version(s), after the live cards; read-only and outside the dnd context. */}
+              {status === "done" &&
+                ghosts.map((g) => (
+                  <GhostCard
+                    key={`ghost-${g.versionId}-${g.number}`}
+                    ghost={g}
+                    projectId={projectId}
+                    users={users}
+                    showVersion={selected === "all"}
+                  />
+                ))}
+              {view[status].length === 0 && (status !== "done" || ghosts.length === 0) && (
                 <li className="grid min-h-20 place-items-center rounded-xl border border-dashed border-border px-3 text-center text-xs text-muted">
                   {EMPTY[status]}
                 </li>
@@ -407,7 +459,7 @@ export function BoardPage() {
           status={statusIn(columns, openNumber)}
           onClose={() => {
             focusAfterRender.current = { number: openNumber }
-            navigate({ to: "/p/$id", params: { id: String(projectId) } })
+            navigate({ to: "/p/$id", params: { id: String(projectId) }, search: (prev) => prev })
           }}
           onMove={(status) => requestMove(openNumber, status)}
           onPatch={(patch) =>
@@ -415,7 +467,7 @@ export function BoardPage() {
           }
           onBury={() => {
             bury(openNumber)
-            navigate({ to: "/p/$id", params: { id: String(projectId) } })
+            navigate({ to: "/p/$id", params: { id: String(projectId) }, search: (prev) => prev })
           }}
         />
       )}
@@ -442,7 +494,7 @@ function Column(props: {
   status: Status
   title: string
   count: number
-  badge?: string
+  controls?: ReactNode
   children: ReactNode
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${props.status}` })
@@ -451,26 +503,21 @@ function Column(props: {
       aria-labelledby={`col-${props.status}`}
       className={`flex min-h-0 flex-col rounded-2xl border bg-surface-2/60 transition-colors ${isOver ? "border-accent/50 bg-accent/5" : "border-border"}`}
     >
-      <h2
-        id={`col-${props.status}`}
-        className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-medium"
-      >
-        <span
-          aria-hidden="true"
-          className="size-2 rounded-full"
-          style={{ background: `var(--st-${props.status})` }}
-        />
-        {props.title}
-        {props.badge && (
-          <span className="rounded-md bg-surface px-1.5 py-0.5 font-mono text-[0.65rem] font-normal text-muted">
-            {props.badge}
-          </span>
-        )}
+      <div className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-medium">
+        <h2 id={`col-${props.status}`} className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full"
+            style={{ background: `var(--st-${props.status})` }}
+          />
+          {props.title}
+        </h2>
+        {props.controls}
         <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-surface px-1.5 text-xs font-medium tabular-nums text-muted">
           <span aria-hidden="true">{props.count}</span>
           <span className="sr-only">{props.count} tasks</span>
         </span>
-      </h2>
+      </div>
       <ul ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
         {props.children}
       </ul>
@@ -485,6 +532,7 @@ function SortableCard({
   users,
   meId,
   onAssign,
+  versionChip,
 }: {
   card: Card
   status: Status
@@ -492,6 +540,7 @@ function SortableCard({
   users: User[]
   meId: number | undefined
   onAssign: (number: number, assigneeId: number | null) => void
+  versionChip: boolean
 }) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: String(card.number),
@@ -513,11 +562,12 @@ function SortableCard({
           <Link
             to="/p/$id/t/$n"
             params={{ id: String(projectId), n: String(card.number) }}
+            search={(prev) => prev}
             data-number={card.number}
             className="block rounded-xl"
             {...listeners}
           >
-            <CardFace card={card} users={users} status={status} interactive />
+            <CardFace card={card} users={users} status={status} interactive versionChip={versionChip} />
           </Link>
           {/* Outside the link on purpose: clicking the avatar must neither open the panel nor start a drag (R8). */}
           {card.assigneeId === null ? (
@@ -556,6 +606,71 @@ function SortableCard({
   )
 }
 
+type Ghost = Board["ghosts"][number]
+
+const GhostIcon = ({ versionName }: { versionName: string }) => (
+  <svg
+    role="img"
+    aria-label={`Fantasma: reaberta depois de concluída em ${versionName}`}
+    width="16"
+    height="16"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.3"
+    strokeLinejoin="round"
+    className="shrink-0"
+  >
+    <path d="M3 14V7a5 5 0 0 1 10 0v7l-1.7-1.3L9.7 14 8 12.7 6.3 14l-1.6-1.3z" />
+    <circle cx="6.3" cy="7" r=".7" fill="currentColor" />
+    <circle cx="9.7" cy="7" r=".7" fill="currentColor" />
+  </svg>
+)
+
+// R17: the closed version still shows a task that was reopened — muted, dashed, never draggable;
+// the click opens the real task.
+function GhostCard({
+  ghost,
+  projectId,
+  users,
+  showVersion,
+}: {
+  ghost: Ghost
+  projectId: number
+  users: User[]
+  showVersion: boolean
+}) {
+  return (
+    <li data-ghost={`${ghost.versionId}-${ghost.number}`}>
+      <Link
+        to="/p/$id/t/$n"
+        params={{ id: String(projectId), n: String(ghost.number) }}
+        search={(prev) => prev}
+        className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-surface/40 p-3.5 text-muted transition hover:border-accent/40 hover:text-text"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 font-mono text-[0.7rem]">
+            <GhostIcon versionName={ghost.versionName} />#{ghost.number}
+            {showVersion && (
+              <span className="rounded-md bg-surface-2 px-1.5 py-0.5">{ghost.versionName}</span>
+            )}
+          </span>
+          <span className="mt-1 block text-sm leading-snug [overflow-wrap:anywhere]">{ghost.title}</span>
+        </span>
+        <span className="size-6 shrink-0 opacity-60">
+          {ghost.assigneeId === null ? (
+            <EmptyAvatar />
+          ) : (
+            <Avatar
+              user={users.find((u) => u.id === ghost.assigneeId) ?? { id: ghost.assigneeId, name: "" }}
+            />
+          )}
+        </span>
+      </Link>
+    </li>
+  )
+}
+
 const dueFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" })
 const PRIORITY_CHIP = {
   high: "bg-danger/10 text-danger",
@@ -574,12 +689,14 @@ function CardFace({
   status,
   className = "",
   interactive = false,
+  versionChip = false,
 }: {
   card: Card
   users: User[]
   status?: Status
   className?: string
   interactive?: boolean
+  versionChip?: boolean
 }) {
   const overdue = card.dueDate !== null && status !== "done" && card.dueDate < today()
   const [y, m, d] = (card.dueDate ?? "").split("-").map(Number)
@@ -592,6 +709,19 @@ function CardFace({
           {card.pending ? "criando…" : `#${card.number}`}
         </span>
         <span className="mt-1 block text-sm leading-snug [overflow-wrap:anywhere]">{card.title}</span>
+        {(versionChip && card.versionName) || card.pastVersions.length > 0 ? (
+          <span className="mt-2 flex flex-wrap gap-1.5 text-[0.7rem] text-muted">
+            {versionChip && card.versionName && (
+              <span data-chip="version" className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono">
+                {card.versionName}
+              </span>
+            )}
+            {/* R17a */}
+            {card.pastVersions.length > 0 && (
+              <span data-chip="past">já concluída em {card.pastVersions.join(", ")}</span>
+            )}
+          </span>
+        ) : null}
         {(card.priority || card.dueDate) && (
           <span className="mt-2 flex flex-wrap gap-1.5">
             {card.priority && (

@@ -1,11 +1,35 @@
-import { and, asc, count, eq, gt, isNotNull, isNull, lt, max, min, ne, type SQL, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  isNotNull,
+  isNull,
+  lt,
+  max,
+  min,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm"
 import { generateKeyBetween } from "fractional-indexing"
 import { z } from "zod"
 import { parseMentions } from "../shared/mentions.ts"
 import type { DB, Tx } from "./db.ts"
 import { AppError } from "./errors.ts"
 import { getProject } from "./projects.ts"
-import { projects, STATUSES, type Status, tasks, taskTransitions, users, versions } from "./schema.ts"
+import {
+  projects,
+  STATUSES,
+  type Status,
+  taskGhosts,
+  tasks,
+  taskTransitions,
+  users,
+  versions,
+} from "./schema.ts"
 
 export const taskInput = z.object({ title: z.string().trim().min(1, "Informe o título").max(240) })
 export const moveInput = z.object({
@@ -64,15 +88,25 @@ export function createTask(db: DB, projectId: number, input: z.infer<typeof task
   })
 }
 
-export async function board(db: DB, projectId: number) {
+// What Concluído shows (R18): the current version (default), one version by id, or all of them.
+export type DoneView = number | "all" | undefined
+
+export async function board(db: DB, projectId: number, view?: DoneView) {
   const project = await getProject(db, projectId)
-  const [version] = await db
-    .select({ id: versions.id, name: versions.name })
+  const allVersions = await db
+    .select({ id: versions.id, name: versions.name, closedAt: versions.closedAt })
     .from(versions)
-    .where(and(eq(versions.projectId, projectId), isNull(versions.closedAt)))
+    .where(eq(versions.projectId, projectId))
+    .orderBy(desc(versions.openedAt), desc(versions.id))
+  const version = allVersions.find((v) => v.closedAt === null)
   if (!version) throw new Error("project without an open version")
+  const shown = view ?? version.id
+  if (shown !== "all" && !allVersions.some((v) => v.id === shown))
+    throw new AppError(404, "not_found", "Versão não encontrada")
+  const nameOf = new Map(allVersions.map((v) => [v.id, v.name]))
   const rows = await db
     .select({
+      id: tasks.id,
       number: tasks.number,
       title: tasks.title,
       status: tasks.status,
@@ -80,27 +114,62 @@ export async function board(db: DB, projectId: number) {
       assigneeId: tasks.assigneeId,
       priority: tasks.priority,
       dueDate: tasks.dueDate,
+      versionId: tasks.versionId,
     })
     .from(tasks)
     .where(
       and(
         eq(tasks.projectId, projectId),
         isNull(tasks.archivedAt),
-        // R18: Concluído shows the current version only (the selector arrives with versioning).
-        sql`(${tasks.status} <> 'done' or ${tasks.versionId} = ${version.id})`,
+        shown === "all" ? undefined : sql`(${tasks.status} <> 'done' or ${tasks.versionId} = ${shown})`,
       ),
     )
     .orderBy(asc(tasks.position), asc(tasks.id))
-  const columns: Record<Status, Omit<(typeof rows)[number], "status">[]> = { todo: [], doing: [], done: [] }
-  for (const { status, ...card } of rows) columns[status].push(card)
+  const ghostRows = await db
+    .select({
+      taskId: taskGhosts.taskId,
+      versionId: taskGhosts.versionId,
+      completedAt: taskGhosts.completedAt,
+      number: tasks.number,
+      title: tasks.title,
+      assigneeId: tasks.assigneeId,
+    })
+    .from(taskGhosts)
+    .innerJoin(tasks, eq(tasks.id, taskGhosts.taskId))
+    .where(and(eq(tasks.projectId, projectId), isNull(tasks.archivedAt)))
+    .orderBy(desc(taskGhosts.completedAt), desc(taskGhosts.id))
+  // R17a: "já concluída em v1" — the closed versions each task left behind as a ghost.
+  const pastVersions = new Map<number, string[]>()
+  for (const g of ghostRows)
+    pastVersions.set(g.taskId, [...(pastVersions.get(g.taskId) ?? []), nameOf.get(g.versionId) as string])
+  const columns: Record<
+    Status,
+    (Omit<(typeof rows)[number], "status" | "id"> & { versionName: string | null; pastVersions: string[] })[]
+  > = {
+    todo: [],
+    doing: [],
+    done: [],
+  }
+  for (const { status, id, ...card } of rows)
+    columns[status].push({
+      ...card,
+      versionName: card.versionId === null ? null : (nameOf.get(card.versionId) ?? null),
+      pastVersions: pastVersions.get(id) ?? [],
+    })
   const [archived] = await db
     .select({ n: count() })
     .from(tasks)
     .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt)))
   return {
     project: { id: project.id, name: project.name, ghostsInMetrics: project.ghostsInMetrics },
-    version,
+    version: { id: version.id, name: version.name },
+    versions: allVersions.map((v) => ({ id: v.id, name: v.name, current: v.closedAt === null })),
+    view: shown,
     columns,
+    // R17: ghosts of the shown version(s), read-only, below the live cards of Concluído.
+    ghosts: ghostRows
+      .filter((g) => shown === "all" || g.versionId === shown)
+      .map(({ taskId: _, ...g }) => ({ ...g, versionName: nameOf.get(g.versionId) as string })),
     archivedCount: archived?.n ?? 0,
   }
 }
@@ -128,6 +197,15 @@ export async function getTask(db: DB, projectId: number, number: number) {
     .leftJoin(users, eq(users.id, taskTransitions.actorId))
     .where(eq(taskTransitions.taskId, task.id))
     .orderBy(asc(taskTransitions.at), asc(taskTransitions.id))
+  const [version] = task.versionId
+    ? await db.select({ name: versions.name }).from(versions).where(eq(versions.id, task.versionId))
+    : []
+  const ghosts = await db
+    .select({ name: versions.name })
+    .from(taskGhosts)
+    .innerJoin(versions, eq(versions.id, taskGhosts.versionId))
+    .where(eq(taskGhosts.taskId, task.id))
+    .orderBy(asc(taskGhosts.completedAt))
   return {
     number: task.number,
     title: task.title,
@@ -137,6 +215,8 @@ export async function getTask(db: DB, projectId: number, number: number) {
     assigneeId: task.assigneeId,
     status: task.status,
     versionId: task.versionId,
+    versionName: version?.name ?? null,
+    pastVersions: ghosts.map((g) => g.name), // R17a
     archivedAt: task.archivedAt,
     createdAt: task.createdAt,
     transitions,
@@ -215,15 +295,20 @@ export function moveTask(
           .select({ closedAt: versions.closedAt })
           .from(versions)
           .where(eq(versions.id, task.versionId as number))
-        // shortcut: ghosts (R17) arrive with versioning; until then reopening from a closed version is refused.
         if (version?.closedAt) {
-          throw new AppError(
-            409,
-            "version_closed",
-            "Reabrir tasks de versões fechadas chega no bolt de versionamento",
-          )
+          // R17: reopening a task of a closed version leaves a ghost there, dated by its last entry in done.
+          const [finished] = await tx
+            .select({ at: max(taskTransitions.at) })
+            .from(taskTransitions)
+            .where(and(eq(taskTransitions.taskId, task.id), eq(taskTransitions.toStatus, "done")))
+          await tx.insert(taskGhosts).values({
+            taskId: task.id,
+            versionId: task.versionId as number,
+            completedAt: finished?.at ?? task.updatedAt,
+            revivedAt: sql`clock_timestamp()`,
+          })
         }
-        versionId = null // R16
+        versionId = null // R16 (and R17: the task itself leaves the closed version)
       }
     }
 

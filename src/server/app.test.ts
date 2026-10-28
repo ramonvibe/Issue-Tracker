@@ -91,4 +91,89 @@ describe("http", () => {
     const bad = await request("POST", `/api/projects/${project.id}/tasks`, { title: "   " })
     expect(bad.status).toBe(422)
   })
+
+  // Signs in, creates a project with `done` finished tasks (each moved to done) and returns helpers.
+  async function withProject(done = 0) {
+    const c = client()
+    await c.request("POST", "/api/setup", admin)
+    const project = await (await c.request("POST", "/api/projects", { name: "Plataforma" })).json()
+    const base = `/api/projects/${project.id}`
+    for (let n = 1; n <= done; n++) {
+      await c.request("POST", `${base}/tasks`, { title: `T${n}` })
+      await c.request("POST", `${base}/tasks/${n}/move`, { status: "done" })
+    }
+    return { ...c, base }
+  }
+
+  test("R19 R20 R21 version routes need a session; close answers 422 when empty and 409 on a repeated name", async () => {
+    const anonymous = client()
+    for (const [method, path] of [
+      ["GET", "/api/projects/1/versions"],
+      ["GET", "/api/projects/1/versions/next-name"],
+      ["POST", "/api/projects/1/versions/close"],
+      ["PATCH", "/api/projects/1/versions/1"],
+      ["GET", "/api/projects/1/metrics"],
+    ] as const) {
+      expect((await anonymous.request(method, path, method === "GET" ? undefined : {})).status).toBe(401)
+    }
+    const { request, base } = await withProject()
+    const empty = await request("POST", `${base}/versions/close`, {})
+    expect(empty.status).toBe(422)
+    expect(await empty.json()).toEqual({ error: { code: "version_empty", message: expect.any(String) } })
+
+    await request("POST", `${base}/tasks`, { title: "A" })
+    await request("POST", `${base}/tasks/1/move`, { status: "done" })
+    expect(await (await request("GET", `${base}/versions/next-name`)).json()).toEqual({ name: "v2" })
+    const taken = await request("POST", `${base}/versions/close`, { name: "v1" })
+    expect(taken.status).toBe(409)
+    expect((await taken.json()).error.code).toBe("version_name_taken")
+    expect((await request("POST", `${base}/versions/close`, { name: "  " })).status).toBe(422)
+
+    const closed = await request("POST", `${base}/versions/close`, { name: "v1.1" })
+    expect(closed.status).toBe(200)
+    expect(await closed.json()).toMatchObject({ closed: { name: "v1" }, opened: { name: "v1.1" } })
+    const list = await (await request("GET", `${base}/versions`)).json()
+    expect(list.map((v: { name: string }) => v.name)).toEqual(["v1.1", "v1"])
+  })
+
+  test("R20a rename answers 409 for a closed version, 404 for an unknown one and 409 for a repeated name", async () => {
+    const { request, base } = await withProject(1)
+    await request("POST", `${base}/versions/close`, {})
+    const [current, closed] = (await (await request("GET", `${base}/versions`)).json()) as { id: number }[]
+    const renamed = await request("PATCH", `${base}/versions/${current?.id}`, { name: "Sprint 2" })
+    expect(renamed.status).toBe(200)
+    expect(await renamed.json()).toEqual({ id: current?.id, name: "Sprint 2" })
+    const old = await request("PATCH", `${base}/versions/${closed?.id}`, { name: "x" })
+    expect(old.status).toBe(409)
+    expect((await old.json()).error.code).toBe("version_closed")
+    expect((await request("PATCH", `${base}/versions/${current?.id}`, { name: "v1" })).status).toBe(409)
+    expect((await request("PATCH", `${base}/versions/99999`, { name: "x" })).status).toBe(404)
+    expect((await request("PATCH", `${base}/versions/abc`, { name: "x" })).status).toBe(404)
+  })
+
+  test("R18 the board takes ?v=<id>|all, defaults to the current version and refuses junk", async () => {
+    const { request, base } = await withProject(2)
+    await request("POST", `${base}/versions/close`, {})
+    const [current, closed] = (await (await request("GET", `${base}/versions`)).json()) as { id: number }[]
+    const doneOf = async (query: string) =>
+      (await (await request("GET", `${base}/board${query}`)).json()).columns.done.length
+    expect(await doneOf("")).toBe(0)
+    expect(await doneOf(`?v=${current?.id}`)).toBe(0)
+    expect(await doneOf(`?v=${closed?.id}`)).toBe(2)
+    expect(await doneOf("?v=all")).toBe(2)
+    expect((await request("GET", `${base}/board?v=${closed?.id}`).then((r) => r.json())).view).toBe(
+      closed?.id,
+    )
+    expect((await request("GET", `${base}/board?v=abc`)).status).toBe(422)
+    expect((await request("GET", `${base}/board?v=9999`)).status).toBe(404)
+  })
+
+  test("R29 the metrics route validates its filters", async () => {
+    const { request, base } = await withProject(1)
+    const ok = await request("GET", `${base}/metrics?v=all&p=none`)
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toMatchObject({ filters: { version: "all", person: "none" }, wip: 0 })
+    expect((await request("GET", `${base}/metrics?p=zzz`)).status).toBe(422)
+    expect((await request("GET", `${base}/metrics?v=9999`)).status).toBe(404)
+  })
 })

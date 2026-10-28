@@ -226,6 +226,13 @@ function Fields({
             </button>
           ))}
         </div>
+        {/* R15 R17a: the version it was stamped with, and the closed ones it was already completed in. */}
+        {(status === "done" && data.versionName) || data.pastVersions.length > 0 ? (
+          <p className="flex flex-wrap gap-x-3 text-xs text-muted">
+            {status === "done" && data.versionName && <span>Versão {data.versionName}</span>}
+            {data.pastVersions.length > 0 && <span>já concluída em {data.pastVersions.join(", ")}</span>}
+          </p>
+        ) : null}
       </div>
 
       <Optional
