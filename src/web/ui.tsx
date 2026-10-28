@@ -23,9 +23,11 @@ export function Button({
     variant === "primary"
       ? "bg-accent text-accent-fg shadow-card hover:brightness-110 active:brightness-95"
       : "text-muted hover:bg-surface-2 hover:text-text"
+  // Same-property utilities don't override by order in Tailwind, so drop the defaults the caller replaces.
+  const size = `${/\b(h|size)-/.test(className) ? "" : "h-9"} ${/\bpx-/.test(className) ? "" : "px-3.5"}`
   return (
     <button
-      className={`inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition disabled:opacity-60 ${look} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-medium transition disabled:opacity-60 ${size} ${look} ${className}`}
       {...props}
     />
   )
