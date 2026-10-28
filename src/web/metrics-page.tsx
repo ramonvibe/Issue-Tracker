@@ -1,4 +1,4 @@
-import { formatDuration } from "../shared/format.ts"
+import { formatBusiness, formatDuration } from "../shared/format.ts"
 
 // Shape returned by GET /api/projects/:id/metrics (src/server/metrics-query.ts).
 type Summary = { median: number | null; p85: number | null; count: number }
@@ -78,8 +78,18 @@ export function MetricsView(props: {
           value={String(data.wip)}
           note="tasks em Fazendo agora · não filtra por versão"
         />
-        <DurationTile label="Lead time" summary={data.leadTime} note="da criação à conclusão" />
-        <DurationTile label="Cycle time" summary={data.cycleTime} note="do início em Fazendo à conclusão" />
+        <DurationTile
+          label="Lead time"
+          summary={data.leadTime}
+          format={formatDuration}
+          note="da criação à conclusão, tempo corrido"
+        />
+        <DurationTile
+          label="Cycle time"
+          summary={data.cycleTime}
+          format={formatBusiness}
+          note="tempo em Fazendo, só em horário comercial (seg–sex, 8h30–18h)"
+        />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-2">
@@ -119,13 +129,21 @@ function Tile(props: { label: string; value: string; detail?: string; note: stri
   )
 }
 
-function DurationTile(props: { label: string; summary: Summary; note: string }) {
+function DurationTile(props: {
+  label: string
+  summary: Summary
+  format: (ms: number | null) => string
+  note: string
+}) {
   const { median, p85, count } = props.summary
   return (
     <Tile
       label={`${props.label} (mediana)`}
-      value={formatDuration(median)}
-      detail={count ? `p85 ${formatDuration(p85)} · ${count} ${count === 1 ? "task" : "tasks"}` : undefined}
+      value={props.format(median)}
+      // p85 in plain words: 85% of the tasks took at most this long.
+      detail={
+        count ? `85% em até ${props.format(p85)} · ${count} ${count === 1 ? "task" : "tasks"}` : undefined
+      }
       note={props.note}
     />
   )

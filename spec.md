@@ -1,4 +1,4 @@
-# Spec: Issue Tracker
+# Spec: Motion
 
 Versão 0.2 (2026-10-28). Respostas da seção 9 incorporadas. Decisões tomadas sem validação estão marcadas com **[D]** e listadas na seção 10.
 
@@ -28,7 +28,7 @@ sessions         token_hash, user_id, expires_at
 projects         id, name, next_task_number, ghosts_in_metrics, created_at
 versions         id, project_id, name, opened_at, closed_at
 tasks            id, project_id, number, title, description, priority, due_date,
-                 assignee_id, status, position, version_id, archived_at, created_at, updated_at
+                 assignee_id, tags, status, position, version_id, archived_at, created_at, updated_at
 task_transitions id, task_id, from_status, to_status, actor_id, at
 task_ghosts      id, task_id, version_id, completed_at, revived_at
 invites          token_hash, created_by, expires_at, used_at
@@ -44,6 +44,7 @@ Invariantes, garantidas pelo banco:
 - `tasks.status = 'done'` ⇔ `tasks.version_id IS NOT NULL` (CHECK).
 - `tasks.priority` é `NULL`, `low`, `medium` ou `high`.
 - `tasks.due_date` guarda só a data, sem hora.
+- `tasks.tags` é uma lista de textos minúsculos, sem repetição, cada um no formato `[a-z][a-z0-9_-]{0,29}`.
 - `tasks.position` usa fractional indexing com collation `"C"`, igual ao Issue-Tracker-Plus.
 - `projects.ghosts_in_metrics` começa `true`.
 - `task_ghosts` só recebe inserções; `version_id` aponta sempre para uma versão fechada.
@@ -96,7 +97,6 @@ Invariantes, garantidas pelo banco:
 As métricas são calculadas a partir de `task_transitions` e `task_ghosts`, por uma função pura `metrics(transitions, tasks, ghosts, filtros, now)`. Tasks arquivadas ficam fora de todas as métricas **[D]**. Para cada task:
 
 - `created` é o `at` da transição de criação.
-- `started` é o `at` da **primeira** entrada em `doing`.
 - `finished` é o `at` da **última** entrada em `done`, e só existe se a task está em `done` agora.
 
 Uma **conclusão** é uma task em `done` (com `finished` e a versão dela) ou um fantasma (com `completed_at` e a versão dele), este último só quando `ghosts_in_metrics` é `true`. Lead time, cycle time, throughput e concluídas por versão contam conclusões. Num fantasma, `finished = completed_at`, e `started` só vale se for anterior a ele.
@@ -104,8 +104,8 @@ Uma **conclusão** é uma task em `done` (com `finished` e a versão dela) ou um
 Regras:
 
 - **R23** Lead time = `finished − created`.
-- **R24** Cycle time = `finished − started`. Uma task que nunca passou por Fazendo fica fora do cycle time, mas entra no lead time.
-- **R25** Lead time e cycle time são mostrados como mediana (média dos dois valores do meio quando a amostra é par) e p85 (nearest-rank), em tempo corrido. Abaixo de 24 h, a unidade é horas; acima, dias com uma casa decimal.
+- **R24** Cycle time = tempo útil em Fazendo: a soma dos períodos em que a task esteve em Fazendo até `finished`, contando só segunda a sexta, das 8h30 às 18h (`America/Sao_Paulo`). O relógio começa quando a task entra em Fazendo e pausa sempre que ela sai. Feriados não são descontados **[D]**. Uma task que nunca passou por Fazendo fica fora do cycle time, mas entra no lead time.
+- **R25** Lead time e cycle time são mostrados como mediana (média dos dois valores do meio quando a amostra é par) e p85 (nearest-rank), que aparece como "85% em até X". O lead time é tempo corrido: `45min`, `3h 20min`, `2d 12h` (dia de 24 h). O cycle time é tempo útil, sempre em horas e minutos (`19h 30min`), nunca em dias.
 - **R26** Throughput = número de tasks com `finished` em cada semana ISO, no fuso `America/Sao_Paulo`, nas últimas 12 semanas.
 - **R27** WIP atual = número de tasks em `doing` agora. O filtro de versão não se aplica ao WIP (task em andamento não tem versão), e a tela diz isso.
 - **R28** Concluídas por versão = contagem de tasks em `done` agrupadas por versão, em ordem de abertura.
@@ -132,6 +132,22 @@ Regras:
 ### Configurações do projeto
 
 - **R39** Um popover no cabeçalho do board (não uma tela) permite renomear o projeto e ligar ou desligar "Remover fantasmas das métricas".
+
+### Tags
+
+- **R40** Um token `#tag` no título (começando por letra, para `#12` continuar sendo referência de task) vira tag da task e sai do título, como a menção. Tags são guardadas em minúsculas e sem repetição. Ao digitar `#`, aparece um autocomplete com as tags já usadas no projeto.
+- **R41** O card mostra as tags como chips. Clicar num chip filtra o board inteiro por aquela tag (`?tag=` na URL); um botão limpa o filtro. Um filtro de cada vez.
+- **R42** No painel, as tags podem ser removidas (×) e adicionadas. Não existe tela de gerenciar tags: uma tag existe enquanto alguma task a usa.
+
+### Visão geral (Todas e Minhas)
+
+- **R43** O cabeçalho tem duas páginas além dos projetos: **Todas as tasks** (`/tasks`) e **Minhas tasks** (`/minhas`, só as atribuídas a mim). As duas listam as tasks não enterradas, agrupadas por projeto, com número, título, coluna, responsável e tags. Concluído entra só com as tasks da versão atual de cada projeto. Clicar numa task abre o painel dela no board do projeto.
+- **R44** No topo das duas páginas fica o dashboard geral, com: WIP, concluídas nos últimos 30 dias, lead time e cycle time (medianas) e esforço total. Abaixo dele, o tempo por projeto, em ordem decrescente de esforço, com o esforço e a mediana do cycle time lado a lado. Por fim, o tempo por task: as 15 tasks com mais esforço. Em Minhas, tudo é filtrado para as minhas tasks.
+- **R45** Esforço = tempo útil em Fazendo (mesma regra do R24), incluindo o período em curso de quem ainda está em Fazendo. O dashboard geral mostra o estado atual: ignora fantasmas e filtros de versão.
+
+### Tema
+
+- **R46** O botão no cabeçalho alterna entre claro e escuro. O padrão segue o sistema, e a escolha fica salva no navegador. O visual usa vidro (glassmorphism), no estilo do Chat-cds-web.
 
 ## 5. Telas
 
@@ -204,7 +220,8 @@ As transições são gravadas desde o bolt 1, então o bolt 5 não precisa de mi
 - Excluir só existe dentro do Cemitério (fluxo: abandonar, enterrar, excluir).
 - Link de convite vale 7 dias e uma única vez.
 - Efeitos 3D: vórtice ao concluir e inclinação ao arrastar.
-- Nome provisório do produto: Horizonte.
+- Nome do produto: Motion (decidido em 2026-10-28).
+- Feriados não são descontados do horário comercial.
 - Atalhos extras: `a` atribui a mim (ou tira, se já sou eu), `#` enterra, `m` alterna Board/Métricas.
 - Enterrar, ressuscitar e excluir não gravam transição (não são mudança de coluna).
 - Tempo real: um evento remoto que chega durante um arrasto espera o arrasto terminar.

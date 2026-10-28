@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
-import { formatDuration } from "./format.ts"
+import { formatBusiness, formatDuration } from "./format.ts"
 import { mentionAt, parseMentions } from "./mentions.ts"
+import { parseTags, tagAt } from "./tags.ts"
 import { nextVersionName } from "./version-name.ts"
 
 describe("R6 menções", () => {
@@ -47,6 +48,30 @@ test("R20 nome da próxima versão", () => {
 
 test("R25 R30 formatação de duração", () => {
   expect(formatDuration(null)).toBe("—")
-  expect(formatDuration(90 * 60_000)).toBe("1,5 h")
-  expect(formatDuration(36 * 3_600_000)).toBe("1,5 d")
+  expect(formatDuration(20_000)).toBe("<1min")
+  expect(formatDuration(45 * 60_000)).toBe("45min")
+  expect(formatDuration(3 * 3_600_000 + 20 * 60_000)).toBe("3h 20min")
+  expect(formatDuration(3 * 3_600_000)).toBe("3h")
+  expect(formatDuration(60 * 3_600_000)).toBe("2d 12h")
+  expect(formatDuration(48 * 3_600_000 + 10 * 60_000)).toBe("2d")
+  // Business hours never turn into days.
+  expect(formatBusiness(19.5 * 3_600_000)).toBe("19h 30min")
+  expect(formatBusiness(null)).toBe("—")
+})
+
+describe("R40 tags", () => {
+  test("#tag sai do título, minúscula e sem repetição", () => {
+    expect(parseTags("Corrigir login #Bug #auth #bug")).toEqual({
+      title: "Corrigir login",
+      tags: ["bug", "auth"],
+    })
+  })
+  test("#12 e e-mail não são tags", () => {
+    expect(parseTags("Ver #12 e a#b")).toEqual({ title: "Ver #12 e a#b", tags: [] })
+  })
+  test("tag sendo digitada antes do cursor", () => {
+    expect(tagAt("Corrigir #bu", 12)).toEqual({ query: "bu", start: 9 })
+    expect(tagAt("Corrigir #", 10)).toEqual({ query: "", start: 9 })
+    expect(tagAt("Ver #1", 6)).toBeNull()
+  })
 })

@@ -1,5 +1,6 @@
 // Pure metrics (spec R23–R30): everything is derived from the column history, nothing from the clock
-// except `now`, which only anchors the throughput weeks.
+// except `now`, which anchors the throughput weeks and the time of tasks still in Fazendo.
+import { businessMs } from "./business-hours.ts"
 
 export type Status = "todo" | "doing" | "done"
 export type MetricsTask = {
@@ -29,7 +30,38 @@ type Completion = {
   versionId: number
   finished: number
   created: number
-  started?: number
+  // Business time spent in Fazendo up to `finished`; undefined when it never went through Fazendo.
+  cycle?: number
+}
+
+// R24: business time spent in Fazendo up to `until`. The clock pauses whenever the task leaves Fazendo.
+// `history` must be sorted by time. Undefined when the task had not entered Fazendo by then.
+export function doingTime(history: MetricsTransition[], until: number) {
+  let total: number | undefined
+  let entered: number | null = null
+  for (const t of history) {
+    const at = t.at.getTime()
+    if (at > until) break
+    if (t.to === "doing") {
+      entered ??= at
+      total ??= 0
+    } else if (entered !== null) {
+      total = (total ?? 0) + businessMs(entered, at)
+      entered = null
+    }
+  }
+  if (entered !== null) total = (total ?? 0) + businessMs(entered, until)
+  return total
+}
+
+function byTask(transitions: MetricsTransition[]) {
+  const history = new Map<number, MetricsTransition[]>()
+  for (const tr of [...transitions].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    const list = history.get(tr.taskId) ?? []
+    list.push(tr)
+    history.set(tr.taskId, list)
+  }
+  return history
 }
 
 export function summarize(values: number[]): Summary {
@@ -76,12 +108,7 @@ export function metrics(input: {
         : t.assigneeId === filters.person,
   )
 
-  const history = new Map<number, MetricsTransition[]>()
-  for (const tr of [...input.transitions].sort((a, b) => a.at.getTime() - b.at.getTime())) {
-    const list = history.get(tr.taskId) ?? []
-    list.push(tr)
-    history.set(tr.taskId, list)
-  }
+  const history = byTask(input.transitions)
   const ghostsOf = new Map<number, MetricsGhost[]>()
   if (filters.ghosts)
     for (const g of input.ghosts) ghostsOf.set(g.taskId, [...(ghostsOf.get(g.taskId) ?? []), g])
@@ -91,8 +118,6 @@ export function metrics(input: {
     const trs = history.get(task.id) ?? []
     const created = trs.find((t) => t.from === null)?.at.getTime()
     if (created === undefined) continue
-    const firstDoingBefore = (limit: number) =>
-      trs.find((t) => t.to === "doing" && t.at.getTime() <= limit)?.at.getTime()
     if (task.status === "done" && task.versionId !== null) {
       const finished = trs.findLast((t) => t.to === "done")?.at.getTime()
       if (finished !== undefined)
@@ -101,7 +126,7 @@ export function metrics(input: {
           versionId: task.versionId,
           created,
           finished,
-          started: firstDoingBefore(finished),
+          cycle: doingTime(trs, finished),
         })
     }
     for (const g of ghostsOf.get(task.id) ?? []) {
@@ -111,7 +136,7 @@ export function metrics(input: {
         versionId: g.versionId,
         created,
         finished,
-        started: firstDoingBefore(finished),
+        cycle: doingTime(trs, finished),
       })
     }
   }
@@ -131,7 +156,7 @@ export function metrics(input: {
     wip: byPerson.filter((t) => t.status === "doing").length,
     leadTime: summarize(inVersion.map((c) => c.finished - c.created)),
     // R24: tasks that never went through Fazendo stay out of cycle time.
-    cycleTime: summarize(inVersion.flatMap((c) => (c.started === undefined ? [] : [c.finished - c.started]))),
+    cycleTime: summarize(inVersion.flatMap((c) => (c.cycle === undefined ? [] : [c.cycle]))),
     throughput: [...perWeek].map(([week, count]) => ({ week, count })),
     // R28: one bar per version, in opening order; the version filter would make this a single bar, so it is ignored.
     perVersion: input.versions.map((v) => ({
@@ -139,5 +164,59 @@ export function metrics(input: {
       name: v.name,
       count: completions.filter((c) => c.versionId === v.id).length,
     })),
+  }
+}
+
+// The general dashboard over several projects (R43): current state only, no version filter, no ghosts.
+export type OverviewTask = MetricsTask & { projectId: number; number: number; title: string }
+
+export function overview(input: {
+  projects: { id: number; name: string }[]
+  tasks: OverviewTask[]
+  transitions: MetricsTransition[]
+  now: Date
+  topTasks?: number
+}) {
+  const now = input.now.getTime()
+  const history = byTask(input.transitions)
+  const rows = input.tasks
+    .filter((t) => !t.archived)
+    .map((task) => {
+      const trs = history.get(task.id) ?? []
+      const created = trs.find((t) => t.from === null)?.at.getTime()
+      const finished = task.status === "done" ? trs.findLast((t) => t.to === "done")?.at.getTime() : undefined
+      return {
+        task,
+        // Esforço: business time in Fazendo so far, including a stint still running now.
+        effort: doingTime(trs, now) ?? 0,
+        lead: finished !== undefined && created !== undefined ? finished - created : undefined,
+        cycle: finished !== undefined ? doingTime(trs, finished) : undefined,
+        finished,
+      }
+    })
+  const stats = (list: typeof rows) => ({
+    effort: list.reduce((sum, r) => sum + r.effort, 0),
+    wip: list.filter((r) => r.task.status === "doing").length,
+    done: list.filter((r) => r.finished !== undefined).length,
+    done30: list.filter((r) => r.finished !== undefined && now - r.finished <= 30 * DAY).length,
+    leadTime: summarize(list.flatMap((r) => (r.lead === undefined ? [] : [r.lead]))),
+    cycleTime: summarize(list.flatMap((r) => (r.cycle === undefined ? [] : [r.cycle]))),
+  })
+  return {
+    totals: stats(rows),
+    projects: input.projects
+      .map((p) => ({ id: p.id, name: p.name, ...stats(rows.filter((r) => r.task.projectId === p.id)) }))
+      .sort((a, b) => b.effort - a.effort || a.name.localeCompare(b.name)),
+    tasks: rows
+      .filter((r) => r.effort > 0)
+      .sort((a, b) => b.effort - a.effort)
+      .slice(0, input.topTasks ?? 15)
+      .map((r) => ({
+        projectId: r.task.projectId,
+        number: r.task.number,
+        title: r.task.title,
+        status: r.task.status,
+        effort: r.effort,
+      })),
   }
 }
