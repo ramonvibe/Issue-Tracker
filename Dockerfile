@@ -13,6 +13,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/drizzle ./drizzle
 COPY --from=build /app/src/server ./src/server
+COPY --from=build /app/src/shared ./src/shared
 COPY package.json ./
 USER node
 EXPOSE 8080
