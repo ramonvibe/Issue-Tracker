@@ -44,7 +44,7 @@ export function Graveyard({
         tabIndex={-1}
         role="dialog"
         aria-label="Cemitério"
-        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-4 overflow-y-auto glass-strong rounded-none border-y-0 border-r-0 p-6 outline-none"
+        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-4 overflow-y-auto pane-strong rounded-none border-y-0 border-r-0 p-6 outline-none"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Cemitério</h2>
@@ -91,11 +91,11 @@ export function Graveyard({
         </ul>
       </aside>
       {confirming && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-4">
           <div
             role="alertdialog"
             aria-label="Confirmar exclusão"
-            className="grid w-full max-w-sm animate-pop gap-4 glass-strong rounded-2xl p-5"
+            className="grid w-full max-w-sm animate-pop gap-4 pane-strong rounded-2xl p-5"
           >
             <p className="text-sm">
               Excluir <b>#{confirming.number}</b> de vez? O histórico dela também some e não dá para desfazer.

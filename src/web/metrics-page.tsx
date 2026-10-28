@@ -15,7 +15,7 @@ export type MetricsData = {
 export type Person = { id: number; name: string }
 
 const selectClass =
-  "h-9 rounded-lg border border-border bg-surface px-2.5 text-sm text-text shadow-card focus-visible:border-accent"
+  "h-9 rounded-lg border border-border bg-surface px-2.5 text-sm text-text shadow-card focus-visible:border-text/40"
 const weekLabel = (week: string) => `${week.slice(8, 10)}/${week.slice(5, 7)}`
 
 export function MetricsView(props: {
@@ -118,9 +118,9 @@ export function MetricsView(props: {
   )
 }
 
-function Tile(props: { label: string; value: string; detail?: string; note: string }) {
+export function Tile(props: { label: string; value: string; detail?: string; note: string }) {
   return (
-    <section className="glass grid gap-1 rounded-2xl p-4">
+    <section className="pane grid gap-1 rounded-2xl p-4">
       <h2 className="text-sm text-muted">{props.label}</h2>
       <p className="text-3xl font-semibold tracking-tight tabular-nums">{props.value}</p>
       {props.detail && <p className="text-sm tabular-nums text-text">{props.detail}</p>}
@@ -129,7 +129,7 @@ function Tile(props: { label: string; value: string; detail?: string; note: stri
   )
 }
 
-function DurationTile(props: {
+export function DurationTile(props: {
   label: string
   summary: Summary
   format: (ms: number | null) => string
@@ -157,7 +157,7 @@ function Bars(props: { title: string; subtitle: string; unit: string; bars: Bar[
   const max = Math.max(1, ...props.bars.map((b) => b.value))
   const empty = props.bars.every((b) => b.value === 0)
   return (
-    <figure className="glass grid gap-3 rounded-2xl p-4">
+    <figure className="pane grid gap-3 rounded-2xl p-4">
       <figcaption>
         <h2 className="text-sm font-medium">{props.title}</h2>
         <p className="text-xs text-muted">{props.subtitle}</p>

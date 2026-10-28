@@ -63,6 +63,15 @@ test("capturas para revisão visual", async ({ page, browser }) => {
       await p.goto(`/p/${id}/metricas?v=all`)
       await p.getByText("Throughput").waitFor()
       await p.screenshot({ path: `${dir}/metrics-${scheme}-${name}.png`, fullPage: true })
+      for (const [path, heading] of [
+        ["/tasks", "Todas as tasks"],
+        ["/minhas", "Minhas tasks"],
+      ] as const) {
+        await p.goto(path)
+        await p.getByRole("heading", { name: heading }).waitFor()
+        await p.getByText("Tempo por projeto").waitFor()
+        await p.screenshot({ path: `${dir}/${path.slice(1)}-${scheme}-${name}.png`, fullPage: true })
+      }
       await p.goto("/")
       await p.getByRole("heading", { name: "Projetos" }).waitFor()
       await p.screenshot({ path: `${dir}/projects-${scheme}-${name}.png` })

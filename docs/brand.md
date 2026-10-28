@@ -18,27 +18,30 @@ Um núcleo sólido com 6 pás em espiral girando no sentido horário: um buraco 
 
 ## Cor
 
-Neutros quentes no tema claro e quase preto no escuro. O acento é o laranja do disco de acreção, e só aparece em ações primárias e no foco.
+"Espaço profundo": neutros frios (gelo no claro, quase preto azulado no escuro) e um acento violeta elétrico. O acento só aparece em ações primárias. Bordas são neutras; o foco usa um contorno neutro.
 
 | Token | Claro | Escuro | Uso |
 | --- | --- | --- | --- |
-| `--bg` | `#f6f5f2` | `#07070a` | fundo |
-| `--surface` | `#ffffff` | `#17171e` | cards (com 90% de opacidade) e campos |
-| `--text` | `#121216` | `#edecef` | texto e logo |
-| `--accent` | `#b83a08` | `#ff8a4c` | ação primária, foco |
-| `--st-todo` | `#8b8994` | `#7d7b88` | A fazer |
-| `--st-doing` | `#4f5fe0` | `#8b97ff` | Fazendo |
-| `--st-done` | `#17945a` | `#4fd18b` | Concluído |
+| `--bg` | `#f5f6fa` | `#05060b` | fundo |
+| `--surface` | `#ffffff` | `#10121c` | cards, campos, popovers |
+| `--pane` | `#eef0f6` a 62% | `#151826` a 50% | colunas e barras (deixam o espaço aparecer) |
+| `--text` | `#0b0d17` | `#e9ebf5` | texto e logo |
+| `--muted` | `#545b72` | `#9aa1bb` | texto secundário |
+| `--accent` | `#5b3df5` | `#8b72ff` | ação primária |
+| `--st-todo` | `#7b8299` | `#7f87a3` | A fazer |
+| `--st-doing` | `#3f63f5` | `#6f8cff` | Fazendo |
+| `--st-done` | `#0b9a6c` | `#3ddc97` | Concluído |
+| `--space-star` / `--space-glow` | `#7d86b8` / `#8b72ff` | `#c9d2ff` / `#8b72ff` | fundo three.js |
 
-### Tema e vidro (R46)
+### Tema (R46)
 
-O tema é `<html data-theme="light|dark">`, definido por `public/theme.js` antes da primeira pintura: vale a escolha salva em `localStorage.theme` ou, sem escolha, o sistema (e acompanha as mudanças do sistema). O botão sol/lua do cabeçalho alterna e salva.
+O tema é `<html data-theme="light|dark">`, definido por `public/theme.js` antes da primeira pintura. Vale a escolha salva em `localStorage.theme`; sem escolha, vale o sistema, e o tema acompanha as mudanças dele. O botão sol/lua do cabeçalho alterna e salva.
 
-O visual é vidro, no estilo do Chat-cds-web: manchas pequenas de cor fixas atrás de tudo, só vermelho e azul, em baixa opacidade e superfícies translúcidas com `backdrop-filter: blur(16px) saturate(140%)`, borda branca translúcida e brilho interno (`.glass` e `.glass-strong` em `styles.css`).
+Sem vidro e sem blur. O cabeçalho não tem fundo, só a linha inferior. `.pane` (`--pane`, translúcido) é usado em colunas e barras; `.pane-strong` (`--surface`) em popovers, gavetas e diálogos. Os cards de task usam `--surface`. O contraste mínimo é 4.5:1 para texto e 3:1 para elementos de interface.
 
-- Vidro: cabeçalho, colunas, campo rápido, popovers, gavetas, diálogos (com fundo desfocado), métricas, cartões de projeto e entrada. Sem `backdrop-filter`, o vidro vira uma superfície opaca.
-- Cards de task **não** usam vidro: 500 desfoques por frame não arrastam bem. Eles usam `--surface` a 90% de opacidade.
-- Contraste mínimo: texto 4.5:1 e elementos de interface 3:1, no pior caso (a mancha mais forte atrás do vidro). Por isso `--muted` e o `--accent` claro são mais escuros que o rascunho inicial.
+### Fundo de espaço
+
+`effects/space-scene.ts` (three.js, carregado depois da primeira pintura): campo de estrelas e, no canto superior direito, o disco de acreção de um buraco negro, a logo vista de lado. No tema claro, o mesmo disco é desenhado em nanquim (`--text` para `--muted`). Nos dois temas o centro tem a cor do fundo, então nenhuma forma sólida fica atrás de texto. As partículas internas giram mais rápido. Quando uma task chega em Concluído, o disco acelera por um instante. Roda a 30 fps, pausa com a aba oculta, segue o tema e fica parado com `prefers-reduced-motion`. Sem WebGL, fica o `--bg` liso.
 
 ## Tipografia
 

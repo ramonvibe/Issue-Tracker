@@ -6,6 +6,7 @@ import { BoardPage } from "./board.tsx"
 import { InvitePage } from "./invite.tsx"
 import { AuthedLayout, LoginPage } from "./login.tsx"
 import { MetricsPage } from "./metrics-route.tsx"
+import { OverviewPage } from "./overview-page.tsx"
 import { ProjectsPage } from "./projects.tsx"
 import { boardSearch, metricsSearch } from "./search.ts"
 import "./styles.css"
@@ -25,6 +26,17 @@ const board = createRoute({
   component: BoardPage,
 })
 const panel = createRoute({ getParentRoute: () => board, path: "t/$n" })
+// R43: the two cross-project pages.
+const allTasks = createRoute({
+  getParentRoute: () => authed,
+  path: "tasks",
+  component: () => <OverviewPage mine={false} />,
+})
+const myTasks = createRoute({
+  getParentRoute: () => authed,
+  path: "minhas",
+  component: () => <OverviewPage mine />,
+})
 const metrics = createRoute({
   getParentRoute: () => authed,
   path: "p/$id/metricas",
@@ -36,7 +48,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     login,
     invite,
-    authed.addChildren([projects, board.addChildren([panel]), metrics]),
+    authed.addChildren([projects, allTasks, myTasks, board.addChildren([panel]), metrics]),
   ]),
 })
 

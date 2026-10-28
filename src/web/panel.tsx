@@ -106,7 +106,7 @@ export function TaskPanel({
         tabIndex={-1}
         role="dialog"
         aria-label={`Task #${number}`}
-        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-5 overflow-y-auto glass-strong rounded-none border-y-0 border-r-0 p-6 outline-none"
+        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-5 overflow-y-auto pane-strong rounded-none border-y-0 border-r-0 p-6 outline-none"
       >
         <div className="flex items-center justify-between">
           <span className="font-mono text-sm text-muted">#{number}</span>
@@ -191,7 +191,7 @@ function Fields({
             setTitle(data.title)
           }
         }}
-        className="-mx-2 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold leading-snug outline-none hover:border-border focus:border-accent focus:ring-3 focus:ring-accent/20"
+        className="-mx-2 rounded-lg border border-transparent bg-transparent px-2 py-1 text-lg font-semibold leading-snug outline-none hover:border-border focus:border-text/40 focus:ring-3 focus:ring-text/10"
       />
 
       <div className="grid gap-1.5">
@@ -298,7 +298,7 @@ function Fields({
               onPatch({ dueDate: e.target.value })
             }
           }}
-          className="h-9 w-fit rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-accent focus:ring-3 focus:ring-accent/20"
+          className="h-9 w-fit rounded-lg border border-border bg-surface px-3 text-sm outline-none focus:border-text/40 focus:ring-3 focus:ring-text/10"
         />
       </Optional>
 
@@ -439,7 +439,7 @@ function TagsEditor({
               id="tag-options"
               role="listbox"
               aria-label="Tags do projeto"
-              className="glass absolute top-full left-0 z-10 mt-1 grid min-w-32 gap-0.5 rounded-xl p-1"
+              className="pane absolute top-full left-0 z-10 mt-1 grid min-w-32 gap-0.5 rounded-xl p-1"
             >
               {options.map((t, i) => (
                 <li

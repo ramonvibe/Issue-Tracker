@@ -9,9 +9,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-// Without a background, so a glass surface can supply its own.
+// Without a background, so a pane surface can supply its own.
 export const controlBase =
-  "w-full rounded-lg border border-border text-sm text-text outline-none transition placeholder:text-muted focus:border-accent focus:ring-3 focus:ring-accent/20"
+  "w-full rounded-lg border border-border text-sm text-text outline-none transition placeholder:text-muted focus:border-text/40 focus:ring-3 focus:ring-text/10"
 const control = `${controlBase} bg-surface`
 export const inputClass = `h-9 px-3 ${control}`
 export const textareaClass = `px-3 py-2 ${control}`
@@ -66,7 +66,7 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
     <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
       <div
         role={message.tone === "error" ? "alert" : "status"}
-        className="pointer-events-auto flex max-w-lg animate-pop items-center gap-3 glass-strong rounded-xl px-4 py-3 text-sm"
+        className="pointer-events-auto flex max-w-lg animate-pop items-center gap-3 pane-strong rounded-xl px-4 py-3 text-sm"
       >
         <span
           aria-hidden="true"
@@ -99,13 +99,13 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
 }
 
 // The symbol #bh-mark lives in index.html; it inherits currentColor.
-export function Logo({ size = 22 }: { size?: number }) {
+export function Logo({ size = 22, markOnlyOnPhone = false }: { size?: number; markOnlyOnPhone?: boolean }) {
   return (
     <span className="flex items-center gap-2 font-semibold tracking-tight">
       <svg aria-hidden="true" width={size} height={size} className="shrink-0">
         <use href="#bh-mark" />
       </svg>
-      Motion
+      <span className={markOnlyOnPhone ? "max-sm:sr-only" : undefined}>Motion</span>
     </span>
   )
 }
@@ -201,7 +201,7 @@ export function Popover({
                 ? { right: Math.max(8, window.innerWidth - at.right) }
                 : { left: Math.max(8, at.left) }),
             }}
-            className="fixed z-50 max-h-[70dvh] min-w-48 max-w-[calc(100vw-1rem)] glass-strong animate-pop overflow-y-auto rounded-xl p-1.5"
+            className="fixed z-50 max-h-[70dvh] min-w-48 max-w-[calc(100vw-1rem)] pane-strong animate-pop overflow-y-auto rounded-xl p-1.5"
           >
             {children(close)}
           </div>,

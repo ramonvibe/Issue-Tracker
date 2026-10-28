@@ -29,12 +29,12 @@ export function InvitePage() {
           <p className="text-sm text-muted">Você foi convidado. Crie sua conta para entrar.</p>
         </div>
         {check.error ? (
-          <div className="glass grid gap-3 rounded-2xl p-6">
+          <div className="pane grid gap-3 rounded-2xl p-6">
             <ErrorText error={check.error} />
           </div>
         ) : (
           <form
-            className="glass grid gap-4 rounded-2xl p-6"
+            className="pane grid gap-4 rounded-2xl p-6"
             onSubmit={(e) => {
               e.preventDefault()
               const form = new FormData(e.currentTarget)

@@ -43,8 +43,9 @@ test("R46 the header toggle switches the theme, survives a reload, and follows t
   const header = page.locator("header")
   await header.getByRole("button", { name: "Tema escuro" }).click()
   expect(await theme(page)).toBe("dark")
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(7, 7, 10)")
-  await expect(page.locator("header")).toHaveCSS("backdrop-filter", /blur/)
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(5, 6, 11)")
+  // R46: the header has no background of its own; the space backdrop shows through.
+  await expect(page.locator("header")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
 
   await page.reload()
   expect(await theme(page)).toBe("dark")

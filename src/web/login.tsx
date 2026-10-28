@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router"
 import type { FormEvent } from "react"
 import { ApiError, api, unwrap } from "./api.ts"
+import { SpaceBackground } from "./effects/space-background.tsx"
 import { ProfileMenu } from "./profile.tsx"
 import { ThemeToggle } from "./theme.tsx"
 import { Button, ErrorText, Field, Logo } from "./ui.tsx"
@@ -32,6 +33,7 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
+      <SpaceBackground />
       <ThemeToggle className="fixed top-3 right-3" />
       <div className="grid w-full max-w-sm animate-fade-up gap-6">
         <div className="grid justify-items-center gap-2 text-center">
@@ -39,7 +41,7 @@ export function LoginPage() {
           <p className="text-sm text-muted">Crie, mova, entregue.</p>
         </div>
         <form
-          className="glass grid gap-4 rounded-2xl p-6"
+          className="pane grid gap-4 rounded-2xl p-6"
           onSubmit={(e) => {
             e.preventDefault()
             submit.mutate(fields(e))
@@ -66,6 +68,9 @@ export function LoginPage() {
   )
 }
 
+const navLink = (active: boolean) =>
+  `rounded-md px-2 py-1 text-sm whitespace-nowrap transition ${active ? "bg-surface-2 font-medium text-text" : "text-muted hover:text-text"}`
+
 export function AuthedLayout() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -82,10 +87,31 @@ export function AuthedLayout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="glass sticky top-0 z-20 flex h-12 items-center justify-between gap-4 rounded-none border-x-0 border-t-0 px-4">
-        <Link to="/" className="rounded-md">
-          <Logo />
+      <SpaceBackground />
+      <header className="relative z-20 flex h-12 items-center justify-between gap-2 border-border border-b bg-transparent px-3 sm:gap-4 sm:px-4">
+        <Link to="/" aria-label="Motion" className="rounded-md">
+          <Logo markOnlyOnPhone />
         </Link>
+        {/* R43: short labels on phones keep the header on one line at 390px. */}
+        <nav aria-label="Páginas" className="flex items-center gap-0.5">
+          {[
+            { to: "/", full: "Projetos", short: "Projetos" },
+            { to: "/tasks", full: "Todas as tasks", short: "Todas" },
+            { to: "/minhas", full: "Minhas tasks", short: "Minhas" },
+          ].map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              activeOptions={{ exact: true }}
+              aria-label={item.full}
+              activeProps={{ "aria-current": "page", className: navLink(true) }}
+              inactiveProps={{ className: navLink(false) }}
+            >
+              <span className="sm:hidden">{item.short}</span>
+              <span className="max-sm:hidden">{item.full}</span>
+            </Link>
+          ))}
+        </nav>
         <div className="flex items-center gap-2 text-sm">
           <ThemeToggle />
           <ProfileMenu me={me.data} />

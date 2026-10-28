@@ -110,7 +110,7 @@ export function QuickCreate({
         aria-autocomplete="list"
         aria-activedescendant={open ? options[active]?.key : undefined}
         value={value}
-        className={`${controlBase} glass-strong h-12 rounded-2xl px-4 text-base ${trailing ? "pr-36" : ""}`}
+        className={`${controlBase} pane-strong h-12 rounded-2xl px-4 text-base ${trailing ? "pr-36" : ""}`}
         onChange={(e) => {
           setValue(e.target.value)
           setCaret(e.target.selectionStart ?? e.target.value.length)
@@ -146,7 +146,7 @@ export function QuickCreate({
           id="mention-list"
           role="listbox"
           aria-label={mention ? "Pessoas" : "Tags"}
-          className="glass absolute inset-x-0 top-full z-20 mt-1.5 grid gap-0.5 rounded-xl p-1.5"
+          className="pane absolute inset-x-0 top-full z-20 mt-1.5 grid gap-0.5 rounded-xl p-1.5"
         >
           {options.map((o, i) => (
             <li

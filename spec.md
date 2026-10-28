@@ -147,7 +147,7 @@ Regras:
 
 ### Tema
 
-- **R46** O botão no cabeçalho alterna entre claro e escuro. O padrão segue o sistema, e a escolha fica salva no navegador. O visual usa vidro (glassmorphism), no estilo do Chat-cds-web.
+- **R46** O botão no cabeçalho alterna entre claro e escuro. O padrão segue o sistema, e a escolha fica salva no navegador. As superfícies não têm vidro (testado e descartado em 2026-10-28). O cabeçalho não tem fundo próprio. Atrás de tudo há um fundo animado de espaço (decorativo, sem informação).
 
 ## 5. Telas
 

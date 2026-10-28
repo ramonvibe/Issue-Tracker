@@ -51,6 +51,7 @@ function bladeShape() {
 export function createVortex() {
   const canvas = document.createElement("canvas")
   canvas.setAttribute("aria-hidden", "true")
+  canvas.dataset.effect = "vortex"
   canvas.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:60"
   document.body.append(canvas)
 

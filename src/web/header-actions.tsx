@@ -41,7 +41,7 @@ export function InviteButton() {
           <div
             role="dialog"
             aria-label="Link de convite"
-            className="flex w-full max-w-lg animate-pop items-center gap-2 glass-strong rounded-xl p-3"
+            className="flex w-full max-w-lg animate-pop items-center gap-2 pane-strong rounded-xl p-3"
           >
             <input
               readOnly

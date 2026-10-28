@@ -50,7 +50,7 @@ export function ProjectsPage() {
             <Link
               to="/p/$id"
               params={{ id: String(p.id) }}
-              className="group flex h-full items-center justify-between gap-3 glass rounded-2xl p-5 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-accent/50"
+              className="group flex h-full items-center justify-between gap-3 pane rounded-2xl p-5 transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-text/25"
             >
               <span className="text-base font-semibold">{p.name}</span>
               <span

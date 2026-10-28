@@ -16,6 +16,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { api, unwrap } from "./api.ts"
 import { type Board, type Card, moveCard, type Placement } from "./board-cache.ts"
+import { pulseSpace } from "./effects/space-background.tsx"
 import { playVortex, preloadVortex } from "./effects/vortex.ts"
 import { useProjectEvents } from "./events.ts"
 import { Graveyard } from "./graveyard.tsx"
@@ -46,7 +47,7 @@ const withTag = (columns: Columns, tag: string): Columns => ({
   done: columns.done.filter((c) => c.tags.includes(tag)),
 })
 // Small, muted, rounded-full chip (R41); the active filter is tinted with the accent.
-const chipClass = (active: boolean) =>
+export const chipClass = (active: boolean) =>
   `rounded-full px-2 py-0.5 font-mono text-[0.7rem] leading-none transition ${active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"}`
 const cardElement = (number: number, status?: Status) =>
   document.querySelector<HTMLElement>(
@@ -115,6 +116,7 @@ export function BoardPage() {
         else if (tries) requestAnimationFrame(() => land(tries - 1))
       }
       requestAnimationFrame(() => land(10))
+      pulseSpace()
     }
     mutations.move.mutateAsync({ number, status, ...placement }).then(
       () => setMessage(`#${number} movida para ${STATUS_LABEL[status]}`),
@@ -551,7 +553,7 @@ function Column(props: {
   return (
     <section
       aria-labelledby={`col-${props.status}`}
-      className={`flex min-h-0 flex-col glass rounded-2xl transition-colors ${isOver ? "border-accent/60!" : ""}`}
+      className={`flex min-h-0 flex-col pane rounded-2xl transition-colors ${isOver ? "border-text/25!" : ""}`}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-medium">
         <h2 id={`col-${props.status}`} className="flex items-center gap-2">
@@ -568,7 +570,7 @@ function Column(props: {
           <span className="sr-only">{props.count} tasks</span>
         </span>
       </div>
-      <ul ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
+      <ul ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pt-1 pb-3">
         {props.children}
       </ul>
     </section>
@@ -650,7 +652,7 @@ function SortableCard({
               title="Atribuir a mim (a)"
               disabled={meId === undefined}
               onClick={() => meId !== undefined && onAssign(card.number, meId)}
-              className="absolute top-3.5 right-3.5 rounded-full transition hover:text-accent [&>span]:hover:border-accent"
+              className="absolute top-3.5 right-3.5 rounded-full transition hover:text-accent [&>span]:hover:border-text/40"
             >
               <EmptyAvatar />
             </button>
@@ -719,7 +721,7 @@ function GhostCard({
         to="/p/$id/t/$n"
         params={{ id: String(projectId), n: String(ghost.number) }}
         search={(prev) => prev}
-        className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-surface/40 p-3.5 text-muted transition hover:border-accent/40 hover:text-text"
+        className="flex items-start gap-3 rounded-xl border border-dashed border-border bg-surface-2/60 p-3.5 text-muted transition hover:border-text/25 hover:text-text"
       >
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 font-mono text-[0.7rem]">
@@ -744,13 +746,13 @@ function GhostCard({
   )
 }
 
-const dueFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" })
-const PRIORITY_CHIP = {
+export const dueFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" })
+export const PRIORITY_CHIP = {
   high: "bg-danger/10 text-danger",
   medium: "bg-accent/10 text-accent",
   low: "bg-surface-2 text-muted",
 } as const
-const today = () => {
+export const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
@@ -775,7 +777,7 @@ function CardFace({
   const [y, m, d] = (card.dueDate ?? "").split("-").map(Number)
   return (
     <div
-      className={`flex animate-fade-up items-start gap-3 rounded-xl border border-border bg-surface/90 p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-150 ${interactive ? "hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-float [a:focus-visible>&]:border-accent" : ""} ${className}`}
+      className={`flex animate-fade-up items-start gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-150 ${interactive ? "hover:-translate-y-0.5 hover:border-text/25 hover:shadow-float [a:focus-visible>&]:border-text/40" : ""} ${className}`}
     >
       <span className="min-w-0 flex-1">
         <span className="block font-mono text-[0.7rem] text-muted">

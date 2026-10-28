@@ -21,7 +21,7 @@ test("entrar em Concluído toca o vórtice 3D sobre o card", async ({ page }) =>
   await page.keyboard.press("3")
   await expect(column(page, "Concluído").getByRole("link")).toBeVisible()
   // three.js is fetched on demand; on a loaded CI box that can take a while.
-  await expect(page.locator("canvas[aria-hidden=true]")).toHaveCount(1, { timeout: 15_000 })
+  await expect(page.locator("canvas[data-effect=vortex]")).toHaveCount(1, { timeout: 15_000 })
   if (shots) {
     for (let frame = 0; frame < 6; frame++) {
       await page.clock.runFor(frame === 0 ? 60 : 150)

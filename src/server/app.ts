@@ -7,6 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { HTTPException } from "hono/http-exception"
 import { streamSSE } from "hono/streaming"
 import { z } from "zod"
+import { allTasks } from "./all-tasks.ts"
 import {
   login,
   loginInput,
@@ -23,6 +24,7 @@ import { AppError } from "./errors.ts"
 import { publish, subscribe } from "./events.ts"
 import { acceptInvite, checkInvite, createInvite } from "./invites.ts"
 import { metricsQuery, projectMetrics } from "./metrics-query.ts"
+import { overviewMetrics } from "./overview-query.ts"
 import {
   createProject,
   getProject,
@@ -79,6 +81,9 @@ const query = <T extends z.ZodType>(schema: T) =>
 
 // R18: the Concluído filter, `?v=<id>|all`; absent means the current version.
 const boardQuery = z.object({ v: z.union([z.literal("all"), z.coerce.number().int().positive()]).optional() })
+
+// R43: `?mine=1` narrows the cross-project pages to the signed-in user's tasks.
+const mineQuery = z.object({ mine: z.literal("1").optional() })
 
 // Path params arrive as strings; anything but a positive integer is a 404 rather than a database error.
 const intParam = (c: Context, name: string, message: string) => {
@@ -187,6 +192,12 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
       }
       return c.json({ token: await createInvite(db, c.get("user").id) }, 201)
     })
+    .get("/overview", query(mineQuery), async (c) =>
+      c.json(await overviewMetrics(db, c.req.valid("query").mine ? c.get("user").id : undefined)),
+    )
+    .get("/tasks", query(mineQuery), async (c) =>
+      c.json(await allTasks(db, c.req.valid("query").mine ? c.get("user").id : undefined)),
+    )
     .get("/projects", async (c) => c.json(await listProjects(db)))
     .post("/projects", json(projectInput), async (c) =>
       c.json(await createProject(db, c.req.valid("json")), 201),
