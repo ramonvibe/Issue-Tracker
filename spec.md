@@ -105,7 +105,7 @@ Regras:
 
 - **R23** Lead time = `finished − created`.
 - **R24** Cycle time = `finished − started`. Uma task que nunca passou por Fazendo fica fora do cycle time, mas entra no lead time.
-- **R25** Lead time e cycle time são mostrados como mediana e p85 (nearest-rank), em tempo corrido. Abaixo de 24 h, a unidade é horas; acima, dias com uma casa decimal.
+- **R25** Lead time e cycle time são mostrados como mediana (média dos dois valores do meio quando a amostra é par) e p85 (nearest-rank), em tempo corrido. Abaixo de 24 h, a unidade é horas; acima, dias com uma casa decimal.
 - **R26** Throughput = número de tasks com `finished` em cada semana ISO, no fuso `America/Sao_Paulo`, nas últimas 12 semanas.
 - **R27** WIP atual = número de tasks em `doing` agora. O filtro de versão não se aplica ao WIP (task em andamento não tem versão), e a tela diz isso.
 - **R28** Concluídas por versão = contagem de tasks em `done` agrupadas por versão, em ordem de abertura.
