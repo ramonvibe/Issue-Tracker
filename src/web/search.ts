@@ -9,9 +9,16 @@ const id = (value: unknown) => {
 }
 const view = (value: unknown): View | undefined => (value === "all" ? "all" : id(value))
 
-export const boardSearch = (search: Record<string, unknown>): { v?: View } => {
+// R41: `tag` filters the whole board by one tag. The router JSON-parses values, so `?tag=true` arrives as a boolean.
+const tagParam = (value: unknown) => {
+  const t = typeof value === "boolean" ? String(value) : value
+  return typeof t === "string" && /^[a-z][a-z0-9_-]{0,29}$/.test(t) ? t : undefined
+}
+
+export const boardSearch = (search: Record<string, unknown>): { v?: View; tag?: string } => {
   const v = view(search.v)
-  return v === undefined ? {} : { v }
+  const tag = tagParam(search.tag)
+  return { ...(v === undefined ? {} : { v }), ...(tag === undefined ? {} : { tag }) }
 }
 
 export const metricsSearch = (search: Record<string, unknown>): { v?: View; p?: Person } => {

@@ -3,6 +3,7 @@ import { Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router"
 import type { FormEvent } from "react"
 import { ApiError, api, unwrap } from "./api.ts"
 import { ProfileMenu } from "./profile.tsx"
+import { ThemeToggle } from "./theme.tsx"
 import { Button, ErrorText, Field, Logo } from "./ui.tsx"
 
 const fields = (e: FormEvent<HTMLFormElement>) =>
@@ -31,13 +32,14 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
+      <ThemeToggle className="fixed top-3 right-3" />
       <div className="grid w-full max-w-sm animate-fade-up gap-6">
         <div className="grid justify-items-center gap-2 text-center">
           <Logo size={32} />
           <p className="text-sm text-muted">Crie, mova, entregue.</p>
         </div>
         <form
-          className="grid gap-4 rounded-2xl border border-border bg-surface p-6 shadow-float"
+          className="glass grid gap-4 rounded-2xl p-6"
           onSubmit={(e) => {
             e.preventDefault()
             submit.mutate(fields(e))
@@ -80,11 +82,12 @@ export function AuthedLayout() {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-4 border-b border-border bg-surface/80 px-4 backdrop-blur-xl">
+      <header className="glass sticky top-0 z-20 flex h-12 items-center justify-between gap-4 rounded-none border-x-0 border-t-0 px-4">
         <Link to="/" className="rounded-md">
           <Logo />
         </Link>
         <div className="flex items-center gap-2 text-sm">
+          <ThemeToggle />
           <ProfileMenu me={me.data} />
           <span className="hidden text-muted sm:inline">{me.data.name}</span>
           <Button variant="ghost" className="h-8 px-2.5" onClick={() => logout.mutate()}>

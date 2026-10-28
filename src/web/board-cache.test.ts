@@ -8,6 +8,7 @@ const card = (number: number) => ({
   assigneeId: null,
   priority: null,
   dueDate: null,
+  tags: [],
   versionId: null,
   versionName: null,
   pastVersions: [],

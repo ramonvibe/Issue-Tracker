@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import type { InferRequestType, InferResponseType } from "hono/client"
 import { parseMentions } from "../shared/mentions.ts"
+import { parseTags } from "../shared/tags.ts"
 import { api, unwrap } from "./api.ts"
 import {
   addCard,
@@ -58,6 +59,7 @@ export function useTaskMutations(projectId: number, view: string = "current") {
         queryClient.invalidateQueries({ queryKey: ["metrics", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["task", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["graveyard", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["tags", projectId] }),
       ])
     }
   }
@@ -69,11 +71,14 @@ export function useTaskMutations(projectId: number, view: string = "current") {
       onMutate: (raw) => {
         // R6 R1: same parsing as the server, with the cached people list.
         const people = queryClient.getQueryData<User[]>(["users"]) ?? []
-        const { title, assignee } = parseMentions(
+        const mentioned = parseMentions(
           raw,
           people.map((u) => u.handle),
         )
-        if (!title) throw new Error("Informe o título além da menção")
+        // R40: tags leave the title right after the mentions.
+        const { title, tags } = parseTags(mentioned.title)
+        const assignee = mentioned.assignee
+        if (!title) throw new Error("Informe o título além da menção e das tags")
         const assigneeId = people.find((u) => u.handle.toLowerCase() === assignee)?.id ?? null
         return optimistic((b) =>
           addCard(b, {
@@ -86,6 +91,7 @@ export function useTaskMutations(projectId: number, view: string = "current") {
             assigneeId,
             priority: null,
             dueDate: null,
+            tags,
             pending: true,
           }),
         )
@@ -110,7 +116,7 @@ export function useTaskMutations(projectId: number, view: string = "current") {
       onMutate: async ({ number, ...fields }) => {
         const taskKey = ["task", projectId, number]
         const card: CardFields = {}
-        for (const k of ["title", "assigneeId", "priority", "dueDate"] as const) {
+        for (const k of ["title", "assigneeId", "priority", "dueDate", "tags"] as const) {
           if (fields[k] !== undefined) Object.assign(card, { [k]: fields[k] })
         }
         const board = await optimistic((b) => patchCard(b, number, card))

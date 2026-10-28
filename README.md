@@ -1,4 +1,4 @@
-# Horizonte
+# Motion
 
 Issue tracker simples e em tempo real: um Kanban por projeto (A fazer → Fazendo → Concluído), com versões e métricas. A fonte da verdade é `spec.md`, e as regras do projeto estão em `constitution.md`.
 

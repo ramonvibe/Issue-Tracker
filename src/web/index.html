@@ -3,15 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <script src="/theme.js"></script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Horizonte</title>
+    <title>Motion</title>
     <!-- Boot loader: pure CSS so it animates before any JS arrives. main.tsx adds .out when the app is ready. -->
     <style>
       #boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #f6f5f2; color: #121216; transition: opacity 0.3s ease; }
       #boot.out { opacity: 0; pointer-events: none; }
       #boot svg { width: 72px; height: 72px; }
-      @media (prefers-color-scheme: dark) { #boot { background: #07070a; color: #edecef; } }
+      :root[data-theme="dark"] #boot { background: #07070a; color: #edecef; }
       .bh-core, .bh-blade { transform-box: view-box; transform-origin: 50% 50%; animation: 1.8s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
       .bh-core { animation-name: bh-core; }
       .bh-blade { animation-name: bh-blade; animation-delay: calc(var(--i) * 35ms); }

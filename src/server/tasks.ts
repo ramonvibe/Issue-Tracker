@@ -17,6 +17,7 @@ import {
 import { generateKeyBetween } from "fractional-indexing"
 import { z } from "zod"
 import { parseMentions } from "../shared/mentions.ts"
+import { parseTags } from "../shared/tags.ts"
 import type { DB, Tx } from "./db.ts"
 import { AppError } from "./errors.ts"
 import { getProject } from "./projects.ts"
@@ -30,6 +31,17 @@ import {
   users,
   versions,
 } from "./schema.ts"
+
+// R40: one tag, `[a-z][a-z0-9_-]{0,29}`, lowercase.
+export const tagSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9_-]{0,29}$/, "Tag inválida: use letras, números, - ou _ (até 30)")
+export const tagsSchema = z
+  .array(tagSchema)
+  .max(20, "No máximo 20 tags")
+  .transform((tags) => [...new Set(tags)])
 
 export const taskInput = z.object({ title: z.string().trim().min(1, "Informe o título").max(240) })
 export const moveInput = z.object({
@@ -46,13 +58,15 @@ const notFound = () => new AppError(404, "not_found", "Task não encontrada")
 
 export function createTask(db: DB, projectId: number, input: z.infer<typeof taskInput>, actor: Actor) {
   return db.transaction(async (tx) => {
-    // R6 R1: mentions leave the title and set the assignee; the title is validated after they leave.
+    // R6 R40 R1: mentions, then tags, leave the title; the title is validated after both are gone.
     const people = await tx.select({ id: users.id, handle: users.handle }).from(users)
-    const { title, assignee } = parseMentions(
+    const mentioned = parseMentions(
       input.title,
       people.map((p) => p.handle),
     )
-    if (!title) throw new AppError(422, "validation", "Informe o título além da menção")
+    const { title, tags } = parseTags(mentioned.title)
+    const assignee = mentioned.assignee
+    if (!title) throw new AppError(422, "validation", "Informe o título além da menção e das tags")
     const assigneeId = people.find((p) => p.handle.toLowerCase() === assignee)?.id
     // R3: the row lock on the project serializes creations, so numbers and positions never collide.
     const [project] = await tx
@@ -71,6 +85,7 @@ export function createTask(db: DB, projectId: number, input: z.infer<typeof task
         projectId,
         number: project.number,
         title,
+        tags,
         assigneeId,
         position: generateKeyBetween(null, top?.position ?? null),
       })
@@ -114,6 +129,7 @@ export async function board(db: DB, projectId: number, view?: DoneView) {
       assigneeId: tasks.assigneeId,
       priority: tasks.priority,
       dueDate: tasks.dueDate,
+      tags: tasks.tags,
       versionId: tasks.versionId,
     })
     .from(tasks)
@@ -133,6 +149,7 @@ export async function board(db: DB, projectId: number, view?: DoneView) {
       number: tasks.number,
       title: tasks.title,
       assigneeId: tasks.assigneeId,
+      tags: tasks.tags,
     })
     .from(taskGhosts)
     .innerJoin(tasks, eq(tasks.id, taskGhosts.taskId))
@@ -174,6 +191,16 @@ export async function board(db: DB, projectId: number, view?: DoneView) {
   }
 }
 
+// R40: tags in use by non-archived tasks, most used first (ties alphabetical), for the autocomplete.
+export async function projectTags(db: DB, projectId: number) {
+  await getProject(db, projectId)
+  const rows = await db.execute<{ tag: string }>(sql`
+    select t.tag from ${tasks}, unnest(${tasks.tags}) as t(tag)
+    where ${tasks.projectId} = ${projectId} and ${tasks.archivedAt} is null
+    group by t.tag order by count(*) desc, t.tag`)
+  return rows.map((r) => r.tag)
+}
+
 async function findTask(tx: DB | Tx, projectId: number, number: number, lock = false) {
   const query = tx
     .select()
@@ -212,6 +239,7 @@ export async function getTask(db: DB, projectId: number, number: number) {
     description: task.description,
     priority: task.priority,
     dueDate: task.dueDate,
+    tags: task.tags,
     assigneeId: task.assigneeId,
     status: task.status,
     versionId: task.versionId,

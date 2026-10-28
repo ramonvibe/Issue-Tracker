@@ -9,8 +9,10 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-const control =
-  "w-full rounded-lg border border-border bg-surface text-sm text-text outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-3 focus:ring-accent/20"
+// Without a background, so a glass surface can supply its own.
+export const controlBase =
+  "w-full rounded-lg border border-border text-sm text-text outline-none transition placeholder:text-muted focus:border-accent focus:ring-3 focus:ring-accent/20"
+const control = `${controlBase} bg-surface`
 export const inputClass = `h-9 px-3 ${control}`
 export const textareaClass = `px-3 py-2 ${control}`
 
@@ -64,7 +66,7 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
     <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
       <div
         role={message.tone === "error" ? "alert" : "status"}
-        className="pointer-events-auto flex max-w-lg animate-pop items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-sm shadow-float"
+        className="pointer-events-auto flex max-w-lg animate-pop items-center gap-3 glass-strong rounded-xl px-4 py-3 text-sm"
       >
         <span
           aria-hidden="true"
@@ -103,7 +105,7 @@ export function Logo({ size = 22 }: { size?: number }) {
       <svg aria-hidden="true" width={size} height={size} className="shrink-0">
         <use href="#bh-mark" />
       </svg>
-      Horizonte
+      Motion
     </span>
   )
 }
@@ -199,7 +201,7 @@ export function Popover({
                 ? { right: Math.max(8, window.innerWidth - at.right) }
                 : { left: Math.max(8, at.left) }),
             }}
-            className="fixed z-50 max-h-[70dvh] min-w-48 max-w-[calc(100vw-1rem)] animate-pop overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-float"
+            className="fixed z-50 max-h-[70dvh] min-w-48 max-w-[calc(100vw-1rem)] glass-strong animate-pop overflow-y-auto rounded-xl p-1.5"
           >
             {children(close)}
           </div>,

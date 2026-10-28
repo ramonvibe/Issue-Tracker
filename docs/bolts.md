@@ -38,7 +38,7 @@ Todos os bolts da spec (0 a 5) foram entregues. Cada um tem o seu commit. Estado
 
 ## Precisa de decisão de negócio
 
-1. **Nome do produto.** "Horizonte" é provisório (aparece no título, no cabeçalho e em `docs/brand.md`).
+1. **Nome do produto.** Decidido: Motion (aparece no título, no cabeçalho, na entrada, no README e em `docs/brand.md`).
 2. **Decisões [D] da spec §10.** Tasks enterradas ficam fora das métricas; excluir só existe no Cemitério; o convite vale 7 dias.
 3. **`m` com o campo focado.** Manter o campo focado ao abrir o board (o CA1 depende disso) ou liberar os atalhos de uma letra?
 4. **Contador do Concluído.** Deve incluir os fantasmas?

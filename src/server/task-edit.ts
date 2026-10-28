@@ -4,7 +4,7 @@ import { z } from "zod"
 import type { DB } from "./db.ts"
 import { AppError } from "./errors.ts"
 import { PRIORITIES, tasks, users } from "./schema.ts"
-import { getTask } from "./tasks.ts"
+import { getTask, tagsSchema } from "./tasks.ts"
 
 // R5 R9: every field is optional; `null` clears one. Blank description counts as cleared.
 export const patchInput = z.object({
@@ -13,6 +13,7 @@ export const patchInput = z.object({
   priority: z.enum(PRIORITIES, "Prioridade inválida").nullable().optional(),
   dueDate: z.iso.date("Data inválida").nullable().optional(),
   assigneeId: z.int().positive().nullable().optional(),
+  tags: tagsSchema.optional(), // R42
 })
 
 const notFound = () => new AppError(404, "not_found", "Task não encontrada")
@@ -85,7 +86,13 @@ export async function deleteTask(db: DB, projectId: number, number: number) {
 
 export const graveyard = (db: DB, projectId: number) =>
   db
-    .select({ number: tasks.number, title: tasks.title, status: tasks.status, archivedAt: tasks.archivedAt })
+    .select({
+      number: tasks.number,
+      title: tasks.title,
+      status: tasks.status,
+      tags: tasks.tags,
+      archivedAt: tasks.archivedAt,
+    })
     .from(tasks)
     .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt)))
     .orderBy(desc(tasks.archivedAt), desc(tasks.id))

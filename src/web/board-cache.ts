@@ -46,7 +46,7 @@ export const addCard = (board: Board, card: Card): Board => ({
   columns: { ...board.columns, todo: [card, ...board.columns.todo] },
 })
 
-export type CardFields = Partial<Pick<Card, "title" | "assigneeId" | "priority" | "dueDate">>
+export type CardFields = Partial<Pick<Card, "title" | "assigneeId" | "priority" | "dueDate" | "tags">>
 
 export const patchCard = (board: Board, number: number, fields: CardFields): Board => ({
   ...board,

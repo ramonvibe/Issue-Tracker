@@ -112,8 +112,10 @@ test("CA4 R16 a task of the current version leaving Concluído loses it, with no
   await page.keyboard.press("2")
   await expect(column(page, "Fazendo").getByRole("link")).toHaveText(/#1/)
   await expect(ghosts(page)).toHaveCount(0)
-  const task = await (await page.request.get(`/api/projects/${id}/tasks/1`)).json()
-  expect(task).toMatchObject({ versionId: null, versionName: null, pastVersions: [] })
+  // The column shows the optimistic move; the server commit may land a moment later.
+  await expect
+    .poll(async () => (await page.request.get(`/api/projects/${id}/tasks/1`)).json())
+    .toMatchObject({ versionId: null, versionName: null, pastVersions: [] })
 })
 
 test("CA4 R17 R17a reopening a task of a closed version leaves a ghost; done again in v2 shows 'já concluída em v1'", async ({

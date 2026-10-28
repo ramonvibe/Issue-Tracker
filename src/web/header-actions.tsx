@@ -41,7 +41,7 @@ export function InviteButton() {
           <div
             role="dialog"
             aria-label="Link de convite"
-            className="flex w-full max-w-lg animate-pop items-center gap-2 rounded-xl border border-border bg-surface p-3 shadow-float"
+            className="flex w-full max-w-lg animate-pop items-center gap-2 glass-strong rounded-xl p-3"
           >
             <input
               readOnly
@@ -105,11 +105,9 @@ export function ProjectSettings({
             stroke="currentColor"
             strokeWidth="1.4"
           >
-            <circle cx="8" cy="8" r="2.2" />
-            <path
-              d="M8 1.5v1.7M8 12.8v1.7M1.5 8h1.7M12.8 8h1.7M3.4 3.4l1.2 1.2M11.4 11.4l1.2 1.2M12.6 3.4l-1.2 1.2M4.6 11.4l-1.2 1.2"
-              strokeLinecap="round"
-            />
+            <path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7" strokeLinecap="round" />
+            <circle cx="10.7" cy="4.5" r="1.7" />
+            <circle cx="5.3" cy="11.5" r="1.7" />
           </svg>
         </Button>
       )}

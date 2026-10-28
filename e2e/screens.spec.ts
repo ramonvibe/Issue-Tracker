@@ -15,14 +15,14 @@ test("capturas para revisão visual", async ({ page, browser }) => {
   const post = (path: string, data: object = {}) => page.request.post(`${base}${path}`, { data })
   const move = (n: number, status: string) => post(`/tasks/${n}/move`, { status })
   const titles = [
-    "Corrigir login com SSO @ana",
-    "Página de preços",
-    `Exportar relatório em CSV @bruno`,
-    "Cache do board no service worker",
+    "Corrigir login com SSO @ana #bug #auth",
+    "Página de preços #ui",
+    `Exportar relatório em CSV @bruno #backend`,
+    "Cache do board no service worker #bug #performance #offline",
     `Revisar textos do onboarding @bruno`,
-    "Ajustar contraste do modo escuro @ana",
+    "Ajustar contraste do modo escuro @ana #ui",
     "Atalho para duplicar task",
-    "Migrar fila de emails",
+    "Migrar fila de emails #backend",
   ]
   for (const title of titles) await post("/tasks", { title })
   await page.request.patch(`${base}/tasks/2`, { data: { priority: "high", dueDate: "2026-10-20" } })
@@ -39,10 +39,11 @@ test("capturas para revisão visual", async ({ page, browser }) => {
       ["mobile", { width: 390, height: 844 }],
     ] as const) {
       const context = await browser.newContext({
-        colorScheme: scheme,
         viewport,
         storageState: await page.context().storageState(),
       })
+      // The theme comes from the stored choice, as when a person uses the toggle.
+      await context.addInitScript((t) => localStorage.setItem("theme", t), scheme)
       const p = await context.newPage()
       await p.goto(`/p/${id}`)
       await p.getByText("Página de preços").waitFor()
@@ -50,13 +51,30 @@ test("capturas para revisão visual", async ({ page, browser }) => {
       await p.goto(`/p/${id}?v=all`)
       await p.getByText("Página de preços").waitFor()
       await p.screenshot({ path: `${dir}/board-all-${scheme}-${name}.png`, fullPage: name === "mobile" })
+      await p.goto(`/p/${id}?tag=bug`)
+      await p.getByRole("button", { name: "Limpar filtro #bug" }).waitFor()
+      await p.screenshot({ path: `${dir}/board-filter-${scheme}-${name}.png`, fullPage: name === "mobile" })
+      await p.getByLabel("Nova task").fill("Nova #b")
+      await p.getByRole("listbox", { name: "Tags" }).waitFor()
+      await p.screenshot({ path: `${dir}/board-autocomplete-${scheme}-${name}.png` })
       await p.goto(`/p/${id}/t/1`)
       await p.getByRole("dialog").first().waitFor()
       await p.screenshot({ path: `${dir}/panel-${scheme}-${name}.png` })
       await p.goto(`/p/${id}/metricas?v=all`)
       await p.getByText("Throughput").waitFor()
       await p.screenshot({ path: `${dir}/metrics-${scheme}-${name}.png`, fullPage: true })
+      await p.goto("/")
+      await p.getByRole("heading", { name: "Projetos" }).waitFor()
+      await p.screenshot({ path: `${dir}/projects-${scheme}-${name}.png` })
       await context.close()
+
+      const guest = await browser.newContext({ viewport })
+      await guest.addInitScript((t) => localStorage.setItem("theme", t), scheme)
+      const login = await guest.newPage()
+      await login.goto("/login")
+      await login.getByLabel("Email").waitFor()
+      await login.screenshot({ path: `${dir}/login-${scheme}-${name}.png` })
+      await guest.close()
     }
   }
 })

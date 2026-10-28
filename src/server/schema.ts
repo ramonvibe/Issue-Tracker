@@ -109,6 +109,8 @@ export const tasks = pgTable(
     priority: text("priority", { enum: PRIORITIES }),
     dueDate: date("due_date", { mode: "string" }),
     assigneeId: ref("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    // R40: lowercase, no repeats, each `[a-z][a-z0-9_-]{0,29}` (validated by zod at the edge).
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     status: text("status", { enum: STATUSES }).notNull().default("todo"),
     position: byteText("position").notNull(),
     versionId: ref("version_id").references(() => versions.id),

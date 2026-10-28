@@ -32,7 +32,7 @@ import {
   updateProject,
 } from "./projects.ts"
 import { archiveTask, deleteTask, graveyard, patchInput, restoreTask, updateTask } from "./task-edit.ts"
-import { board, createTask, getTask, moveInput, moveTask, taskInput } from "./tasks.ts"
+import { board, createTask, getTask, moveInput, moveTask, projectTags, taskInput } from "./tasks.ts"
 import { listUsers, profileInput, updateProfile } from "./users.ts"
 import {
   closeInput,
@@ -245,6 +245,7 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
       emit(c, id, "version")
       return c.json({ id: version.id, name: version.name })
     })
+    .get("/projects/:id/tags", async (c) => c.json(await projectTags(db, projectId(c))))
     .get("/projects/:id/graveyard", async (c) => c.json(await graveyard(db, projectId(c))))
     .post("/projects/:id/tasks", json(taskInput), async (c) => {
       const id = projectId(c)

@@ -10,7 +10,7 @@ import {
   type TaskDetail,
   type TaskPatch,
 } from "./tasks.ts"
-import { Button, ErrorText, textareaClass } from "./ui.tsx"
+import { Button, ErrorText, inputClass, textareaClass } from "./ui.tsx"
 
 const when = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" })
 const PRIORITIES = ["high", "medium", "low"] as const
@@ -106,7 +106,7 @@ export function TaskPanel({
         tabIndex={-1}
         role="dialog"
         aria-label={`Task #${number}`}
-        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-5 overflow-y-auto border-l border-border bg-surface p-6 shadow-float outline-none"
+        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-5 overflow-y-auto glass-strong rounded-none border-y-0 border-r-0 p-6 outline-none"
       >
         <div className="flex items-center justify-between">
           <span className="font-mono text-sm text-muted">#{number}</span>
@@ -130,6 +130,7 @@ export function TaskPanel({
             // Remount when the server copy changes under us, so the inputs pick up remote edits.
             key={`${data.title}|${data.description ?? ""}`}
             data={data}
+            projectId={projectId}
             status={status ?? data.status}
             users={users}
             onMove={onMove}
@@ -143,19 +144,21 @@ export function TaskPanel({
 
 function Fields({
   data,
+  projectId,
   status,
   users,
   onMove,
   onPatch,
 }: {
   data: TaskDetail
+  projectId: number
   status: Status
   users: User[]
   onMove: (status: Status) => void
   onPatch: (patch: TaskPatch) => void
 }) {
   const [title, setTitle] = useState(data.title)
-  const [open, setOpen] = useState({ description: false, priority: false, dueDate: false })
+  const [open, setOpen] = useState({ description: false, priority: false, dueDate: false, tags: false })
   const show = (k: keyof typeof open, on = true) => setOpen((o) => ({ ...o, [k]: on }))
   const [due, setDue] = useState(data.dueDate ?? "")
   // Follow remote edits of the date; typing half a date never reaches the server, so it is not overwritten.
@@ -299,6 +302,20 @@ function Fields({
         />
       </Optional>
 
+      <Optional
+        label="Tag"
+        shown={data.tags.length > 0 || open.tags}
+        onShow={() => show("tags")}
+        onClear={() => clear("tags", { tags: [] })}
+      >
+        <TagsEditor
+          projectId={projectId}
+          tags={data.tags}
+          autoFocus={data.tags.length === 0}
+          onChange={(tags) => onPatch({ tags })}
+        />
+      </Optional>
+
       <section aria-labelledby="history" className="grid gap-3">
         <h3 id="history" className="text-xs font-medium uppercase tracking-wide text-muted">
           Histórico
@@ -320,5 +337,133 @@ function Fields({
         </ol>
       </section>
     </>
+  )
+}
+
+const TAG_FORMAT = /^[a-z][a-z0-9_-]{0,29}$/
+
+// R42: chips with × to remove, and a small input to add (Enter). The input suggests the tags already used in
+// the project; Tab completes the first suggestion, the arrows pick one, and Enter adds what is typed or picked.
+function TagsEditor({
+  projectId,
+  tags,
+  autoFocus,
+  onChange,
+}: {
+  projectId: number
+  tags: string[]
+  autoFocus: boolean
+  onChange: (tags: string[]) => void
+}) {
+  const used = useQuery({
+    queryKey: ["tags", projectId],
+    queryFn: () => unwrap(api.projects[":id"].tags.$get({ param: { id: String(projectId) } })),
+  })
+  const [value, setValue] = useState("")
+  const [picked, setPicked] = useState<number | null>(null)
+  const [invalid, setInvalid] = useState(false)
+  const typed = value.trim().replace(/^#/, "").toLowerCase()
+  const options = (used.data ?? []).filter((t) => !tags.includes(t) && t.startsWith(typed)).slice(0, 5)
+  const open = value !== "" && options.length > 0 && !(options.length === 1 && options[0] === typed)
+  const add = (raw: string) => {
+    const tag = raw.trim().replace(/^#/, "").toLowerCase()
+    if (!tag) return
+    if (!TAG_FORMAT.test(tag)) return setInvalid(true)
+    if (!tags.includes(tag)) onChange([...tags, tag])
+    setValue("")
+    setPicked(null)
+    setInvalid(false)
+  }
+  return (
+    <div className="grid gap-2">
+      <ul aria-label="Tags" className="flex flex-wrap items-center gap-1.5">
+        {tags.map((t) => (
+          <li
+            key={t}
+            data-tag={t}
+            className="flex items-center gap-0.5 rounded-full bg-surface-2 py-0.5 pr-1 pl-2.5 font-mono text-xs text-muted"
+          >
+            #{t}
+            <button
+              type="button"
+              aria-label={`Remover #${t}`}
+              onClick={() => onChange(tags.filter((x) => x !== t))}
+              className="grid size-5 place-items-center rounded-full hover:bg-border hover:text-text"
+            >
+              ×
+            </button>
+          </li>
+        ))}
+        <li className="relative">
+          <input
+            aria-label="Adicionar tag"
+            placeholder="+ tag"
+            value={value}
+            maxLength={31}
+            autoComplete="off"
+            autoFocus={autoFocus}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="tag-options"
+            aria-invalid={invalid || undefined}
+            onChange={(e) => {
+              setValue(e.target.value)
+              setPicked(null)
+              setInvalid(false)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                e.preventDefault()
+                const step = e.key === "ArrowDown" ? 1 : -1
+                setPicked(
+                  ((((picked ?? (step > 0 ? -1 : 0)) + step) % options.length) + options.length) %
+                    options.length,
+                )
+              } else if (open && e.key === "Tab") {
+                e.preventDefault()
+                setValue(options[picked ?? 0] as string)
+              } else if (e.key === "Enter") {
+                e.preventDefault()
+                add(open && picked !== null ? (options[picked] as string) : value)
+              } else if (e.key === "Escape" && value) {
+                e.preventDefault()
+                e.stopPropagation() // clears the text; a second Esc closes the panel
+                setValue("")
+              }
+            }}
+            className={`${inputClass} h-7 w-28! rounded-full font-mono text-xs ${invalid ? "border-danger" : ""}`}
+          />
+          {open && (
+            <ul
+              id="tag-options"
+              role="listbox"
+              aria-label="Tags do projeto"
+              className="glass absolute top-full left-0 z-10 mt-1 grid min-w-32 gap-0.5 rounded-xl p-1"
+            >
+              {options.map((t, i) => (
+                <li
+                  key={t}
+                  role="option"
+                  aria-selected={i === picked}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    add(t)
+                  }}
+                  className={`cursor-pointer rounded-lg px-2 py-1 font-mono text-xs ${i === picked ? "bg-surface-2" : ""}`}
+                >
+                  #{t}
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      </ul>
+      {invalid && (
+        <p role="alert" className="text-xs text-danger">
+          Tag inválida: comece com letra e use só letras, números, - ou _ (até 30).
+        </p>
+      )}
+    </div>
   )
 }

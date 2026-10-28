@@ -120,7 +120,7 @@ export function MetricsView(props: {
 
 function Tile(props: { label: string; value: string; detail?: string; note: string }) {
   return (
-    <section className="grid gap-1 rounded-2xl border border-border bg-surface p-4 shadow-card">
+    <section className="glass grid gap-1 rounded-2xl p-4">
       <h2 className="text-sm text-muted">{props.label}</h2>
       <p className="text-3xl font-semibold tracking-tight tabular-nums">{props.value}</p>
       {props.detail && <p className="text-sm tabular-nums text-text">{props.detail}</p>}
@@ -157,7 +157,7 @@ function Bars(props: { title: string; subtitle: string; unit: string; bars: Bar[
   const max = Math.max(1, ...props.bars.map((b) => b.value))
   const empty = props.bars.every((b) => b.value === 0)
   return (
-    <figure className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-card">
+    <figure className="glass grid gap-3 rounded-2xl p-4">
       <figcaption>
         <h2 className="text-sm font-medium">{props.title}</h2>
         <p className="text-xs text-muted">{props.subtitle}</p>

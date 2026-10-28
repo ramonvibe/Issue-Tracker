@@ -1,6 +1,6 @@
 # Marca
 
-**Nome provisório:** Horizonte (de "horizonte de eventos"). A ideia: uma task concluída atravessa o horizonte e não volta, a não ser como fantasma. O nome aparece só em `<title>`, no cabeçalho e neste arquivo.
+**Nome:** Motion. Conceito: o trabalho em movimento, puxado para o centro até ser concluído. A task concluída atravessa o horizonte de eventos e não volta, a não ser como fantasma. O nome aparece em `<title>`, no cabeçalho, na tela de entrada, no `README.md` e neste arquivo. (Os nomes de banco e Compose continuam `horizonte`, para não quebrar dados locais.)
 
 ## Logo
 
@@ -23,12 +23,22 @@ Neutros quentes no tema claro e quase preto no escuro. O acento é o laranja do 
 | Token | Claro | Escuro | Uso |
 | --- | --- | --- | --- |
 | `--bg` | `#f6f5f2` | `#07070a` | fundo |
-| `--surface` | `#ffffff` | `#111116` | cards e painéis |
+| `--surface` | `#ffffff` | `#17171e` | cards (com 90% de opacidade) e campos |
 | `--text` | `#121216` | `#edecef` | texto e logo |
-| `--accent` | `#c2410c` | `#ff8a4c` | ação primária, foco |
+| `--accent` | `#b83a08` | `#ff8a4c` | ação primária, foco |
 | `--st-todo` | `#8b8994` | `#7d7b88` | A fazer |
 | `--st-doing` | `#4f5fe0` | `#8b97ff` | Fazendo |
 | `--st-done` | `#17945a` | `#4fd18b` | Concluído |
+
+### Tema e vidro (R46)
+
+O tema é `<html data-theme="light|dark">`, definido por `public/theme.js` antes da primeira pintura: vale a escolha salva em `localStorage.theme` ou, sem escolha, o sistema (e acompanha as mudanças do sistema). O botão sol/lua do cabeçalho alterna e salva.
+
+O visual é vidro, no estilo do Chat-cds-web: manchas pequenas de cor fixas atrás de tudo, só vermelho e azul, em baixa opacidade e superfícies translúcidas com `backdrop-filter: blur(16px) saturate(140%)`, borda branca translúcida e brilho interno (`.glass` e `.glass-strong` em `styles.css`).
+
+- Vidro: cabeçalho, colunas, campo rápido, popovers, gavetas, diálogos (com fundo desfocado), métricas, cartões de projeto e entrada. Sem `backdrop-filter`, o vidro vira uma superfície opaca.
+- Cards de task **não** usam vidro: 500 desfoques por frame não arrastam bem. Eles usam `--surface` a 90% de opacidade.
+- Contraste mínimo: texto 4.5:1 e elementos de interface 3:1, no pior caso (a mancha mais forte atrás do vidro). Por isso `--muted` e o `--accent` claro são mais escuros que o rascunho inicial.
 
 ## Tipografia
 

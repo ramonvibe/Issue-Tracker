@@ -1,15 +1,17 @@
 @import "@fontsource-variable/inter";
 @import "tailwindcss";
 
-/* Brand tokens (docs/brand.md). Accent = the accretion-disk orange around the black hole. */
+/* Brand tokens (docs/brand.md). Accent = the accretion-disk orange around the black hole.
+   R46: the theme is <html data-theme>, set before first paint by public/theme.js; light is the fallback. */
 :root {
+  color-scheme: light;
   --bg: #f6f5f2;
   --surface: #ffffff;
   --surface-2: #eeece7;
   --border: #e3e0d9;
   --text: #121216;
-  --muted: #64626b;
-  --accent: #c2410c;
+  --muted: #5a5862;
+  --accent: #b83a08;
   --accent-fg: #ffffff;
   --danger: #c42b2b;
   --warning: #9a5600;
@@ -19,27 +21,48 @@
   --st-done: #17945a;
   --shadow: 0 1px 2px rgb(18 18 22 / 0.06), 0 1px 1px rgb(18 18 22 / 0.04);
   --shadow-lg: 0 12px 32px -8px rgb(18 18 22 / 0.18), 0 2px 6px rgb(18 18 22 / 0.06);
+  /* Glass: translucent surfaces over the colour blobs behind the app. */
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.8);
+  --glass-opaque: #f9f8f5;
+  --glass-border: rgb(255 255 255 / 0.7);
+  --glass-inset: rgb(255 255 255 / 0.9);
+  --glass-shadow: 0 8px 28px rgb(18 18 22 / 0.1), 0 0 0 1px rgb(18 18 22 / 0.04);
+  /* Background blobs: red and blue only, small (R46). */
+  --blob-1: rgb(186 9 36 / 0.22);
+  --blob-2: rgb(41 98 200 / 0.22);
+  --blob-3: rgb(186 9 36 / 0.14);
+  --blob-4: rgb(41 98 200 / 0.14);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #07070a;
-    --surface: #111116;
-    --surface-2: #17171d;
-    --border: #25252e;
-    --text: #edecef;
-    --muted: #9c9aa6;
-    --accent: #ff8a4c;
-    --accent-fg: #07070a;
-    --danger: #ff8a8a;
-    --warning: #f5b453;
-    --warning-bg: #2e2208;
-    --st-todo: #7d7b88;
-    --st-doing: #8b97ff;
-    --st-done: #4fd18b;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #07070a;
+  --surface: #17171e;
+  --surface-2: #20202a;
+  --border: #2a2a35;
+  --text: #edecef;
+  --muted: #a8a6b2;
+  --accent: #ff8a4c;
+  --accent-fg: #07070a;
+  --danger: #ff8a8a;
+  --warning: #f5b453;
+  --warning-bg: #2e2208;
+  --st-todo: #7d7b88;
+  --st-doing: #8b97ff;
+  --st-done: #4fd18b;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.4);
+  --glass: rgb(34 34 48 / 0.55);
+  --glass-strong: rgb(30 30 42 / 0.82);
+  --glass-opaque: #1c1c26;
+  --glass-border: rgb(255 255 255 / 0.09);
+  --glass-inset: rgb(255 255 255 / 0.1);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / 0.4);
+  --blob-1: rgb(220 38 60 / 0.3);
+  --blob-2: rgb(56 120 248 / 0.3);
+  --blob-3: rgb(220 38 60 / 0.18);
+  --blob-4: rgb(56 120 248 / 0.18);
 }
 
 @theme inline {
@@ -106,6 +129,20 @@
     color: var(--text);
   }
 
+  /* Blobs: one fixed layer behind everything, painted once (no background-attachment: fixed repaints). */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 8% 10%, var(--blob-1), transparent 22%),
+      radial-gradient(circle at 92% 8%, var(--blob-2), transparent 22%),
+      radial-gradient(circle at 80% 90%, var(--blob-3), transparent 24%),
+      radial-gradient(circle at 14% 86%, var(--blob-4), transparent 22%);
+  }
+
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -120,5 +157,32 @@
     border-radius: 0.3rem;
     background: var(--surface);
     color: var(--text);
+  }
+}
+
+/* R46 glassmorphism. In a layer so utilities (rounded-*, border-*) still override it. Never on task cards:
+   500 blurred cards would not drag smoothly, so cards use a near-opaque --surface instead. */
+@layer components {
+  .glass,
+  .glass-strong {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+    backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 2px var(--glass-inset),
+      var(--glass-shadow);
+  }
+
+  .glass-strong {
+    background: var(--glass-strong);
+  }
+
+  /* Without backdrop-filter the translucent glass would let text behind show through. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass,
+    .glass-strong {
+      background: var(--glass-opaque);
+    }
   }
 }

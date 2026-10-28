@@ -14,7 +14,7 @@ const app = createApp({
     : baseUrl.startsWith("https://"),
   staticDir: process.env.STATIC_DIR ?? "dist/web",
 })
-const server = serve({ fetch: app.fetch, port }, () => console.log(`horizonte ready on ${baseUrl}`))
+const server = serve({ fetch: app.fetch, port }, () => console.log(`motion ready on ${baseUrl}`))
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.close(() => db.$client.end().then(() => process.exit(0))))

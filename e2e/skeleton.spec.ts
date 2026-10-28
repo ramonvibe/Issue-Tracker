@@ -16,7 +16,7 @@ test.describe
 
       await expect(page.getByRole("heading", { name: "Projetos" })).toBeVisible()
       await expect(page.locator("header svg use[href='#bh-mark']")).toBeVisible()
-      await expect(page.locator("header")).toContainText("Horizonte")
+      await expect(page.locator("header")).toContainText("Motion")
       await page.getByLabel("Novo projeto").fill("Plataforma")
       await page.keyboard.press("Enter")
 

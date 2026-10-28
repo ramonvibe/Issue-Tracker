@@ -40,6 +40,14 @@ const neighbours = (cards: Card[], number: number): Placement => {
   const i = cards.findIndex((c) => c.number === number)
   return { after: cards[i - 1]?.number, before: cards[i + 1]?.number }
 }
+const withTag = (columns: Columns, tag: string): Columns => ({
+  todo: columns.todo.filter((c) => c.tags.includes(tag)),
+  doing: columns.doing.filter((c) => c.tags.includes(tag)),
+  done: columns.done.filter((c) => c.tags.includes(tag)),
+})
+// Small, muted, rounded-full chip (R41); the active filter is tinted with the accent.
+const chipClass = (active: boolean) =>
+  `rounded-full px-2 py-0.5 font-mono text-[0.7rem] leading-none transition ${active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"}`
 const cardElement = (number: number, status?: Status) =>
   document.querySelector<HTMLElement>(
     `${status ? `[aria-labelledby="col-${status}"] ` : ""}[data-number="${number}"]`,
@@ -51,7 +59,8 @@ export function BoardPage() {
   const openNumber = n ? Number(n) : undefined
   const navigate = useNavigate()
   // R18: the Concluído filter lives in the URL (?v=<id>|all); absent means the current version.
-  const { v } = useSearch({ strict: false })
+  // R41: `tag` filters the whole board client-side; one tag at a time.
+  const { v, tag } = useSearch({ strict: false })
   const viewKey = v === undefined ? "current" : String(v)
   const board = useQuery<Board>({
     queryKey: ["board", projectId, viewKey],
@@ -65,6 +74,10 @@ export function BoardPage() {
     placeholderData: keepPreviousData,
   })
   const mutations = useTaskMutations(projectId, viewKey)
+  const tagList = useQuery({
+    queryKey: ["tags", projectId],
+    queryFn: () => unwrap(api.projects[":id"].tags.$get({ param: { id: String(projectId) } })),
+  })
   const users = useUsers().data ?? []
   const me = useMe().data
   const input = useRef<HTMLInputElement>(null)
@@ -84,11 +97,13 @@ export function BoardPage() {
   // R31: other tabs' changes arrive over SSE; they wait while a card is being dragged here.
   useProjectEvents(projectId, drag !== null)
 
-  const columns = board.data?.columns
+  const allColumns = board.data?.columns
+  // R41: the filter hides cards (ghosts too) without touching data, so counts and keyboard navigation follow it.
+  const columns = allColumns && tag ? withTag(allColumns, tag) : allColumns
 
   const requestMove = (number: number, status: Status, placement: Placement = {}) => {
-    if (!columns) return
-    const origin = statusIn(columns, number)
+    if (!allColumns) return
+    const origin = statusIn(allColumns, number)
     setToast(null)
     focusAfterRender.current = { number, status }
     if (status === "done" && origin !== "done") {
@@ -115,13 +130,25 @@ export function BoardPage() {
     navigate({
       to: "/p/$id",
       params: { id: String(projectId) },
-      search: next === board.data?.version.id ? {} : { v: next },
+      search: (prev) => ({ tag: prev.tag, ...(next === board.data?.version.id ? {} : { v: next }) }),
+    })
+
+  const filterByTag = (next: string | undefined) =>
+    navigate({
+      to: "/p/$id",
+      params: { id: String(projectId) },
+      search: (prev) => ({ ...prev, tag: next }),
     })
 
   // R19: closing switches Concluído back to the new current version (no `v` in the URL).
   const closeCurrentVersion = async (name: string) => {
     const { closed, opened } = await mutations.closeVersion.mutateAsync(name)
-    await navigate({ to: "/p/$id", params: { id: String(projectId) }, search: {}, replace: true })
+    await navigate({
+      to: "/p/$id",
+      params: { id: String(projectId) },
+      search: (prev) => ({ tag: prev.tag }),
+      replace: true,
+    })
     setToast({ text: `${closed.name} fechada · ${opened.name} aberta`, tone: "ok" })
   }
 
@@ -272,7 +299,8 @@ export function BoardPage() {
       </main>
     )
   }
-  const { project, version, versions, ghosts, archivedCount } = board.data
+  const { project, version, versions, archivedCount } = board.data
+  const ghosts = tag ? board.data.ghosts.filter((g) => g.tags.includes(tag)) : board.data.ghosts
   const selected = v ?? version.id
   // R21: known from the cards when Concluído shows the current version (or all); a closed version's view
   // cannot tell, so the button stays enabled there and the server answers 422.
@@ -280,7 +308,7 @@ export function BoardPage() {
     selected !== "all" && selected !== version.id
       ? true
       : columns.done.some((c) => c.versionId === version.id)
-  const view = drag?.columns ?? columns
+  const view = drag ? (tag ? withTag(drag.columns, tag) : drag.columns) : columns
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
     if (!over || !drag) return
@@ -369,7 +397,27 @@ export function BoardPage() {
           onSave={(patch) => mutations.project.mutateAsync(patch)}
         />
       </ProjectHeader>
-      <QuickCreate inputRef={input} users={users} onCreate={create} onEscapeEmpty={focusLast} />
+      <QuickCreate
+        inputRef={input}
+        users={users}
+        tags={tagList.data ?? []}
+        onCreate={create}
+        onEscapeEmpty={focusLast}
+        trailing={
+          tag && (
+            <button
+              type="button"
+              data-tag-filter={tag}
+              aria-label={`Limpar filtro #${tag}`}
+              onClick={() => filterByTag(undefined)}
+              className="flex h-7 items-center gap-1.5 rounded-full bg-accent px-2.5 font-mono text-xs text-accent-fg hover:brightness-110"
+            >
+              #{tag}
+              <span aria-hidden="true">×</span>
+            </button>
+          )
+        }
+      />
       <p aria-live="polite" className="sr-only">
         {message}
       </p>
@@ -420,6 +468,8 @@ export function BoardPage() {
                     users={users}
                     meId={me?.id}
                     onAssign={assign}
+                    onTag={filterByTag}
+                    activeTag={tag}
                     versionChip={status === "done" && selected === "all"}
                   />
                 ))}
@@ -437,7 +487,7 @@ export function BoardPage() {
                 ))}
               {view[status].length === 0 && (status !== "done" || ghosts.length === 0) && (
                 <li className="grid min-h-20 place-items-center rounded-xl border border-dashed border-border px-3 text-center text-xs text-muted">
-                  {EMPTY[status]}
+                  {tag ? `Nenhuma task com #${tag} aqui.` : EMPTY[status]}
                 </li>
               )}
             </Column>
@@ -456,7 +506,7 @@ export function BoardPage() {
           key={openNumber}
           projectId={projectId}
           number={openNumber}
-          status={statusIn(columns, openNumber)}
+          status={statusIn(allColumns ?? columns, openNumber)}
           onClose={() => {
             focusAfterRender.current = { number: openNumber }
             navigate({ to: "/p/$id", params: { id: String(projectId) }, search: (prev) => prev })
@@ -501,7 +551,7 @@ function Column(props: {
   return (
     <section
       aria-labelledby={`col-${props.status}`}
-      className={`flex min-h-0 flex-col rounded-2xl border bg-surface-2/60 transition-colors ${isOver ? "border-accent/50 bg-accent/5" : "border-border"}`}
+      className={`flex min-h-0 flex-col glass rounded-2xl transition-colors ${isOver ? "border-accent/60!" : ""}`}
     >
       <div className="flex h-12 shrink-0 items-center gap-2 px-4 text-sm font-medium">
         <h2 id={`col-${props.status}`} className="flex items-center gap-2">
@@ -532,6 +582,8 @@ function SortableCard({
   users,
   meId,
   onAssign,
+  onTag,
+  activeTag,
   versionChip,
 }: {
   card: Card
@@ -540,6 +592,8 @@ function SortableCard({
   users: User[]
   meId: number | undefined
   onAssign: (number: number, assigneeId: number | null) => void
+  onTag: (tag: string | undefined) => void
+  activeTag: string | undefined
   versionChip: boolean
 }) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
@@ -569,6 +623,25 @@ function SortableCard({
           >
             <CardFace card={card} users={users} status={status} interactive versionChip={versionChip} />
           </Link>
+          {/* R41: outside the link too, so a chip click neither opens the panel nor starts a drag. The face
+              reserves the same space with an invisible copy. */}
+          {card.tags.length > 0 && (
+            <span className="pointer-events-none absolute right-[3.125rem] bottom-3.5 left-3.5 flex flex-wrap gap-1">
+              {card.tags.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  data-tag={t}
+                  aria-pressed={t === activeTag}
+                  aria-label={`Filtrar por #${t}`}
+                  onClick={() => onTag(t === activeTag ? undefined : t)}
+                  className={`pointer-events-auto ${chipClass(t === activeTag)} hover:text-accent`}
+                >
+                  #{t}
+                </button>
+              ))}
+            </span>
+          )}
           {/* Outside the link on purpose: clicking the avatar must neither open the panel nor start a drag (R8). */}
           {card.assigneeId === null ? (
             <button
@@ -702,7 +775,7 @@ function CardFace({
   const [y, m, d] = (card.dueDate ?? "").split("-").map(Number)
   return (
     <div
-      className={`flex animate-fade-up items-start gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-150 ${interactive ? "hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-float [a:focus-visible>&]:border-accent" : ""} ${className}`}
+      className={`flex animate-fade-up items-start gap-3 rounded-xl border border-border bg-surface/90 p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-150 ${interactive ? "hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-float [a:focus-visible>&]:border-accent" : ""} ${className}`}
     >
       <span className="min-w-0 flex-1">
         <span className="block font-mono text-[0.7rem] text-muted">
@@ -743,6 +816,19 @@ function CardFace({
                 {dueFormat.format(new Date(y as number, (m as number) - 1, d))}
               </span>
             )}
+          </span>
+        )}
+        {card.tags.length > 0 && (
+          <span
+            data-slot="tags"
+            aria-hidden={interactive || undefined}
+            className={`mt-2 flex flex-wrap gap-1 ${interactive ? "invisible" : ""}`}
+          >
+            {card.tags.map((t) => (
+              <span key={t} className={chipClass(false)}>
+                #{t}
+              </span>
+            ))}
           </span>
         )}
       </span>
