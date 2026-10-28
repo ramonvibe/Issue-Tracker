@@ -12,3 +12,18 @@ export async function signInWithProject(page: Page, name: string) {
 }
 
 export const column = (page: Page, name: string) => page.getByRole("region", { name: new RegExp(`^${name}`) })
+
+export const password = "senha-segura-123"
+
+// Invites a member through the API (as the admin signed in on `page`) and accepts the invite in a throwaway
+// context, so the admin's own session stays untouched. Returns the new member's login.
+export async function registerMember(page: Page, name: string) {
+  const invite = await page.request.post("/api/invites")
+  const { token } = (await invite.json()) as { token: string }
+  const email = `${name.toLowerCase()}@example.com`
+  const guest = await page.context().browser()?.newContext()
+  const res = await guest?.request.post(`/api/invites/${token}`, { data: { name, email, password } })
+  if (res?.status() !== 204) throw new Error(`invite not accepted: ${res?.status()}`)
+  await guest?.close()
+  return { email, password }
+}

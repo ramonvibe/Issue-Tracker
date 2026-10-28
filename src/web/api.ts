@@ -1,7 +1,12 @@
 import { hc } from "hono/client"
 import type { AppType } from "../server/app.ts"
 
-export const api = hc<AppType>("/").api
+// One random id per browser tab. Mutations send it so the server does not echo our own events back (R31).
+export const clientId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+  b.toString(16).padStart(2, "0"),
+).join("")
+
+export const api = hc<AppType>("/", { headers: { "X-Client-Id": clientId } }).api
 
 export class ApiError extends Error {
   readonly status: number

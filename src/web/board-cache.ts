@@ -35,3 +35,23 @@ export const addCard = (board: Board, card: Card): Board => ({
   ...board,
   columns: { ...board.columns, todo: [card, ...board.columns.todo] },
 })
+
+export type CardFields = Partial<Pick<Card, "title" | "assigneeId" | "priority" | "dueDate">>
+
+export const patchCard = (board: Board, number: number, fields: CardFields): Board => ({
+  ...board,
+  columns: Object.fromEntries(
+    Object.entries(board.columns).map(([s, cards]) => [
+      s,
+      cards.map((c) => (c.number === number ? { ...c, ...fields } : c)),
+    ]),
+  ) as Board["columns"],
+})
+
+// Burying takes the card off the board and into the graveyard counter (R36).
+export const removeCard = (board: Board, number: number): Board => {
+  const columns = Object.fromEntries(
+    Object.entries(board.columns).map(([s, cards]) => [s, cards.filter((c) => c.number !== number)]),
+  ) as Board["columns"]
+  return { ...board, columns, archivedCount: board.archivedCount + 1 }
+}

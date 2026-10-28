@@ -1,4 +1,4 @@
-export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 422 | 429
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 422 | 429
 
 // Thrown by domain code; the HTTP layer renders it as {"error":{"code","message"}}.
 export class AppError extends Error {

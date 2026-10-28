@@ -17,8 +17,14 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { api, unwrap } from "./api.ts"
 import { type Board, type Card, moveCard, type Placement } from "./board-cache.ts"
 import { playVortex, preloadVortex } from "./effects/vortex.ts"
-import { COLUMNS, STATUS_LABEL, type Status, useTaskMutations } from "./tasks.ts"
-import { ErrorText, inputClass, Toast, type ToastMessage, usePrefersReducedMotion } from "./ui.tsx"
+import { useProjectEvents } from "./events.ts"
+import { Graveyard } from "./graveyard.tsx"
+import { InviteButton, ProjectSettings } from "./header-actions.tsx"
+import { TaskPanel } from "./panel.tsx"
+import { AssigneePicker, Avatar, EmptyAvatar, type User, useMe, useUsers } from "./people.tsx"
+import { QuickCreate } from "./quick-create.tsx"
+import { COLUMNS, PRIORITY_LABEL, STATUS_LABEL, type Status, useTaskMutations } from "./tasks.ts"
+import { Button, ErrorText, Toast, type ToastMessage, usePrefersReducedMotion } from "./ui.tsx"
 
 type Columns = Board["columns"]
 
@@ -57,6 +63,8 @@ export function BoardPage() {
     queryFn: () => unwrap(api.projects[":id"].board.$get({ param: { id: String(projectId) } })),
   })
   const mutations = useTaskMutations(projectId)
+  const users = useUsers().data ?? []
+  const me = useMe().data
   const input = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState("")
   const [toast, setToast] = useState<ToastMessage | null>(null)
@@ -66,9 +74,13 @@ export function BoardPage() {
   // R4: the latest creation; `wait` is set when Esc arrives before the server answered.
   const lastCreated = useRef<{ number?: number; wait: boolean } | null>(null)
   const justDragged = useRef(false)
+  const [graveyardOpen, setGraveyardOpen] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const dismissToast = useCallback(() => setToast(null), [])
   const showError = (e: Error) => setToast({ text: e.message, tone: "error" })
+
+  // R31: other tabs' changes arrive over SSE; they wait while a card is being dragged here.
+  useProjectEvents(projectId, drag !== null)
 
   const columns = board.data?.columns
 
@@ -114,6 +126,34 @@ export function BoardPage() {
     )
   }
 
+  // R5 R8: null clears the assignee.
+  const assign = (number: number, assigneeId: number | null) => {
+    setToast(null)
+    mutations.patch.mutate({ number, assigneeId }, { onError: showError })
+  }
+
+  // R36: no confirmation; the toast offers "Desfazer".
+  const bury = (number: number) => {
+    if (columns) {
+      const cards = columns[statusIn(columns, number) ?? "todo"]
+      const i = cards.findIndex((c) => c.number === number)
+      const next = cards[i + 1] ?? cards[i - 1]
+      if (next) focusAfterRender.current = { number: next.number }
+    }
+    setToast({
+      text: `#${number} enterrada`,
+      tone: "ok",
+      action: {
+        label: "Desfazer",
+        run: () => {
+          focusAfterRender.current = { number }
+          mutations.restore.mutate(number, { onError: showError })
+        },
+      },
+    })
+    mutations.bury.mutate(number, { onError: showError })
+  }
+
   const focusLast = () => {
     const last = lastCreated.current
     if (last && last.number === undefined) {
@@ -147,8 +187,13 @@ export function BoardPage() {
     const grid = COLUMNS.map((c) => columns[c.status].filter((i) => !i.pending).map((i) => i.number))
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
-      if (openNumber !== undefined) return // the open panel owns the keyboard
-      const current = Number((document.activeElement as HTMLElement | null)?.dataset.number) || undefined
+      if (openNumber !== undefined || graveyardOpen) return // an open drawer owns the keyboard
+      if ((e.target as HTMLElement).closest?.("[data-popover-panel]")) return
+      // The card (or its avatar button) that has focus.
+      const current =
+        Number(
+          (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-card]")?.dataset.card,
+        ) || undefined
       const col = current ? grid.findIndex((nums) => nums.includes(current)) : -1
       const row = col >= 0 ? (grid[col] as number[]).indexOf(current as number) : -1
       const focus = (number: number | undefined) => {
@@ -174,6 +219,17 @@ export function BoardPage() {
           const nums = grid[c] as number[]
           if (nums.length) return focus(nums[Math.min(row, nums.length - 1)])
         }
+      } else if (current && e.key === "a" && me) {
+        // R8 by keyboard: assign to me, or take myself off when I already own it.
+        e.preventDefault()
+        const mine =
+          Object.values(columns)
+            .flat()
+            .find((c) => c.number === current)?.assigneeId === me.id
+        assign(current, mine ? null : me.id)
+      } else if (current && e.key === "#") {
+        e.preventDefault()
+        bury(current)
       } else if (current && columnKey !== null && COLUMNS[columnKey] && columnKey !== col) {
         e.preventDefault()
         requestMove(current, COLUMNS[columnKey].status) // R11: keyboard moves land on top of the column
@@ -195,7 +251,7 @@ export function BoardPage() {
       </main>
     )
   }
-  const { project, version } = board.data
+  const { project, version, archivedCount } = board.data
   const view = drag?.columns ?? columns
 
   const onDragOver = ({ active, over }: DragOverEvent) => {
@@ -268,40 +324,29 @@ export function BoardPage() {
           </span>
           <h1 className="text-base font-semibold">{project.name}</h1>
         </div>
-        <p className="hidden items-center gap-1.5 text-xs text-muted lg:flex">
+        <p className="hidden items-center gap-1.5 text-xs text-muted xl:flex">
           <kbd>c</kbd> nova <span aria-hidden="true">·</span> <kbd>j</kbd>
           <kbd>k</kbd> navegar <span aria-hidden="true">·</span> <kbd>h</kbd>
           <kbd>l</kbd> / <kbd>1</kbd>–<kbd>3</kbd> mover <span aria-hidden="true">·</span> <kbd>Enter</kbd>{" "}
-          abrir
+          abrir <span aria-hidden="true">·</span> <kbd>a</kbd> atribuir a mim{" "}
+          <span aria-hidden="true">·</span> <kbd>#</kbd> enterrar
         </p>
+        <div className="flex items-center gap-1">
+          <InviteButton />
+          <Button variant="ghost" className="h-8 gap-1.5 px-2.5" onClick={() => setGraveyardOpen(true)}>
+            Cemitério
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-surface-2 px-1.5 text-xs tabular-nums text-muted">
+              {archivedCount}
+            </span>
+          </Button>
+          <ProjectSettings
+            name={project.name}
+            ghostsInMetrics={project.ghostsInMetrics}
+            onSave={(patch) => mutations.project.mutateAsync(patch)}
+          />
+        </div>
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          const field = e.currentTarget.elements.namedItem("title") as HTMLInputElement
-          const title = field.value.trim()
-          if (!title) return
-          field.value = ""
-          create(title)
-        }}
-      >
-        <input
-          ref={input}
-          name="title"
-          aria-label="Nova task"
-          placeholder="Nova task… @pessoa para atribuir"
-          maxLength={240}
-          autoComplete="off"
-          autoFocus
-          className={`${inputClass} h-12 rounded-2xl px-4 text-base shadow-card`}
-          onKeyDown={(e) => {
-            if (e.key !== "Escape") return
-            e.preventDefault()
-            if (e.currentTarget.value) e.currentTarget.value = ""
-            else focusLast() // R4
-          }}
-        />
-      </form>
+      <QuickCreate inputRef={input} users={users} onCreate={create} onEscapeEmpty={focusLast} />
       <p aria-live="polite" className="sr-only">
         {message}
       </p>
@@ -327,7 +372,15 @@ export function BoardPage() {
                 strategy={verticalListSortingStrategy}
               >
                 {view[status].map((card) => (
-                  <SortableCard key={card.number} card={card} projectId={projectId} />
+                  <SortableCard
+                    key={card.number}
+                    card={card}
+                    status={status}
+                    projectId={projectId}
+                    users={users}
+                    meId={me?.id}
+                    onAssign={assign}
+                  />
                 ))}
               </SortableContext>
               {view[status].length === 0 && (
@@ -341,7 +394,7 @@ export function BoardPage() {
         <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }}>
           {dragged && (
             <Tilt>
-              <CardFace card={dragged} className="scale-[1.03] shadow-float" />
+              <CardFace card={dragged} users={users} className="scale-[1.03] shadow-float" />
             </Tilt>
           )}
         </DragOverlay>
@@ -351,10 +404,27 @@ export function BoardPage() {
           key={openNumber}
           projectId={projectId}
           number={openNumber}
+          status={statusIn(columns, openNumber)}
           onClose={() => {
             focusAfterRender.current = { number: openNumber }
             navigate({ to: "/p/$id", params: { id: String(projectId) } })
           }}
+          onMove={(status) => requestMove(openNumber, status)}
+          onPatch={(patch) =>
+            mutations.patch.mutate({ number: openNumber, ...patch }, { onError: showError })
+          }
+          onBury={() => {
+            bury(openNumber)
+            navigate({ to: "/p/$id", params: { id: String(projectId) } })
+          }}
+        />
+      )}
+      {graveyardOpen && (
+        <Graveyard
+          projectId={projectId}
+          onClose={() => setGraveyardOpen(false)}
+          onRestore={(number) => mutations.restore.mutate(number, { onError: showError })}
+          onDelete={(number) => mutations.remove.mutateAsync(number)}
         />
       )}
       <Toast message={toast} onDismiss={dismissToast} />
@@ -408,45 +478,111 @@ function Column(props: {
   )
 }
 
-function SortableCard({ card, projectId }: { card: Card; projectId: number }) {
+function SortableCard({
+  card,
+  status,
+  projectId,
+  users,
+  meId,
+  onAssign,
+}: {
+  card: Card
+  status: Status
+  projectId: number
+  users: User[]
+  meId: number | undefined
+  onAssign: (number: number, assigneeId: number | null) => void
+}) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id: String(card.number),
     disabled: card.pending,
   })
+  const assignee = users.find((u) => u.id === card.assigneeId)
   return (
     <li
       ref={setNodeRef}
+      data-card={card.number}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={isDragging ? "opacity-30" : ""}
+      className={`relative ${isDragging ? "opacity-30" : ""}`}
     >
       {/* Pointer-only drag; the keyboard alternative is h/l and 1–3 on the focused card. */}
       {card.pending ? (
-        <CardFace card={card} className="opacity-60" />
+        <CardFace card={card} users={users} className="opacity-60" />
       ) : (
-        <Link
-          to="/p/$id/t/$n"
-          params={{ id: String(projectId), n: String(card.number) }}
-          data-number={card.number}
-          className="block rounded-xl"
-          {...listeners}
-        >
-          <CardFace card={card} interactive />
-        </Link>
+        <>
+          <Link
+            to="/p/$id/t/$n"
+            params={{ id: String(projectId), n: String(card.number) }}
+            data-number={card.number}
+            className="block rounded-xl"
+            {...listeners}
+          >
+            <CardFace card={card} users={users} status={status} interactive />
+          </Link>
+          {/* Outside the link on purpose: clicking the avatar must neither open the panel nor start a drag (R8). */}
+          {card.assigneeId === null ? (
+            <button
+              type="button"
+              aria-label="Atribuir a mim"
+              title="Atribuir a mim (a)"
+              disabled={meId === undefined}
+              onClick={() => meId !== undefined && onAssign(card.number, meId)}
+              className="absolute top-3.5 right-3.5 rounded-full transition hover:text-accent [&>span]:hover:border-accent"
+            >
+              <EmptyAvatar />
+            </button>
+          ) : (
+            <AssigneePicker
+              users={users}
+              value={card.assigneeId}
+              onPick={(id) => onAssign(card.number, id)}
+              className="absolute top-3.5 right-3.5"
+              trigger={(p) => (
+                <button
+                  type="button"
+                  {...p}
+                  aria-label={`Responsável: ${assignee?.name ?? "..."}. Alterar`}
+                  title={assignee?.name}
+                  className="rounded-full transition hover:brightness-125"
+                >
+                  <Avatar user={assignee ?? { id: card.assigneeId ?? 0, name: "" }} />
+                </button>
+              )}
+            />
+          )}
+        </>
       )}
     </li>
   )
 }
 
-// The right-hand slot is reserved for the assignee avatar (bolt 3).
+const dueFormat = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" })
+const PRIORITY_CHIP = {
+  high: "bg-danger/10 text-danger",
+  medium: "bg-accent/10 text-accent",
+  low: "bg-surface-2 text-muted",
+} as const
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+// R9: priority and due date show up as chips only when filled; an overdue date turns to the warning colour.
 function CardFace({
   card,
+  users,
+  status,
   className = "",
   interactive = false,
 }: {
   card: Card
+  users: User[]
+  status?: Status
   className?: string
   interactive?: boolean
 }) {
+  const overdue = card.dueDate !== null && status !== "done" && card.dueDate < today()
+  const [y, m, d] = (card.dueDate ?? "").split("-").map(Number)
   return (
     <div
       className={`flex animate-fade-up items-start gap-3 rounded-xl border border-border bg-surface p-3.5 shadow-card transition-[transform,box-shadow,border-color] duration-150 ${interactive ? "hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-float [a:focus-visible>&]:border-accent" : ""} ${className}`}
@@ -456,8 +592,39 @@ function CardFace({
           {card.pending ? "criando…" : `#${card.number}`}
         </span>
         <span className="mt-1 block text-sm leading-snug [overflow-wrap:anywhere]">{card.title}</span>
+        {(card.priority || card.dueDate) && (
+          <span className="mt-2 flex flex-wrap gap-1.5">
+            {card.priority && (
+              <span
+                data-chip="priority"
+                className={`rounded-md px-1.5 py-0.5 text-[0.7rem] font-medium ${PRIORITY_CHIP[card.priority]}`}
+              >
+                <span className="sr-only">Prioridade: </span>
+                {PRIORITY_LABEL[card.priority]}
+              </span>
+            )}
+            {card.dueDate && (
+              <span
+                data-chip="due"
+                data-overdue={overdue}
+                className={`rounded-md px-1.5 py-0.5 text-[0.7rem] font-medium ${overdue ? "bg-warning-bg text-warning" : "bg-surface-2 text-muted"}`}
+              >
+                <span className="sr-only">Prazo{overdue ? " vencido" : ""}: </span>
+                {dueFormat.format(new Date(y as number, (m as number) - 1, d))}
+              </span>
+            )}
+          </span>
+        )}
       </span>
-      <span aria-hidden="true" data-slot="avatar" className="size-6 shrink-0" />
+      {/* The slot keeps the layout; interactive cards get their avatar button on top (see SortableCard). */}
+      <span data-slot="avatar" className="size-6 shrink-0">
+        {!interactive &&
+          (card.assigneeId === null ? (
+            <EmptyAvatar />
+          ) : (
+            <Avatar user={users.find((u) => u.id === card.assigneeId) ?? { id: card.assigneeId, name: "" }} />
+          ))}
+      </span>
     </div>
   )
 }
@@ -502,95 +669,4 @@ function Tilt({ children }: { children: ReactNode }) {
     }
   }, [reduced])
   return <div ref={el}>{children}</div>
-}
-
-const when = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" })
-
-// Minimal drawer (the full panel is bolt 3): number, title and the transition history. Esc closes.
-function TaskPanel({
-  projectId,
-  number,
-  onClose,
-}: {
-  projectId: number
-  number: number
-  onClose: () => void
-}) {
-  const task = useQuery({
-    queryKey: ["task", projectId, number],
-    queryFn: () =>
-      unwrap(api.projects[":id"].tasks[":n"].$get({ param: { id: String(projectId), n: String(number) } })),
-  })
-  const panel = useRef<HTMLElement>(null)
-  useEffect(() => panel.current?.focus(), [])
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      e.preventDefault()
-      onClose()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  })
-  return (
-    <>
-      <div aria-hidden="true" className="fixed inset-0 z-30 bg-black/20" onClick={onClose} />
-      <aside
-        ref={panel}
-        tabIndex={-1}
-        role="dialog"
-        aria-label={`Task #${number}`}
-        className="fixed inset-y-0 right-0 z-40 grid w-full max-w-md animate-slide-in content-start gap-5 overflow-y-auto border-l border-border bg-surface p-6 shadow-float outline-none"
-      >
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-sm text-muted">#{number}</span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-muted hover:text-text"
-            aria-label="Fechar painel"
-          >
-            Esc
-          </button>
-        </div>
-        <ErrorText error={task.error} />
-        {task.data && (
-          <>
-            <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{task.data.title}</h2>
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <span
-                aria-hidden="true"
-                className="size-2 rounded-full"
-                style={{ background: `var(--st-${task.data.status})` }}
-              />
-              {STATUS_LABEL[task.data.status]}
-            </p>
-            <section aria-labelledby="history" className="grid gap-3">
-              <h3 id="history" className="text-xs font-medium uppercase tracking-wide text-muted">
-                Histórico
-              </h3>
-              <ol className="grid gap-2.5 text-sm">
-                {task.data.transitions.map((t) => (
-                  <li
-                    key={`${t.at}-${t.to}`}
-                    className="flex flex-wrap items-baseline justify-between gap-x-3"
-                  >
-                    <span>
-                      {t.from
-                        ? `${STATUS_LABEL[t.from]} → ${STATUS_LABEL[t.to]}`
-                        : `Criada em ${STATUS_LABEL[t.to]}`}
-                    </span>
-                    <span className="text-xs tabular-nums text-muted">
-                      {when.format(new Date(t.at))}
-                      {t.actor ? ` · ${t.actor}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          </>
-        )}
-      </aside>
-    </>
-  )
 }

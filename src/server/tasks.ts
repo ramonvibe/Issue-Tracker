@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, isNull, lt, max, min, ne, type SQL, sql } from "drizzle-orm"
+import { and, asc, count, eq, gt, isNotNull, isNull, lt, max, min, ne, type SQL, sql } from "drizzle-orm"
 import { generateKeyBetween } from "fractional-indexing"
 import { z } from "zod"
+import { parseMentions } from "../shared/mentions.ts"
 import type { DB, Tx } from "./db.ts"
 import { AppError } from "./errors.ts"
 import { getProject } from "./projects.ts"
@@ -21,6 +22,14 @@ const notFound = () => new AppError(404, "not_found", "Task não encontrada")
 
 export function createTask(db: DB, projectId: number, input: z.infer<typeof taskInput>, actor: Actor) {
   return db.transaction(async (tx) => {
+    // R6 R1: mentions leave the title and set the assignee; the title is validated after they leave.
+    const people = await tx.select({ id: users.id, handle: users.handle }).from(users)
+    const { title, assignee } = parseMentions(
+      input.title,
+      people.map((p) => p.handle),
+    )
+    if (!title) throw new AppError(422, "validation", "Informe o título além da menção")
+    const assigneeId = people.find((p) => p.handle.toLowerCase() === assignee)?.id
     // R3: the row lock on the project serializes creations, so numbers and positions never collide.
     const [project] = await tx
       .update(projects)
@@ -37,7 +46,8 @@ export function createTask(db: DB, projectId: number, input: z.infer<typeof task
       .values({
         projectId,
         number: project.number,
-        title: input.title,
+        title,
+        assigneeId,
         position: generateKeyBetween(null, top?.position ?? null),
       })
       .returning()
@@ -62,7 +72,15 @@ export async function board(db: DB, projectId: number) {
     .where(and(eq(versions.projectId, projectId), isNull(versions.closedAt)))
   if (!version) throw new Error("project without an open version")
   const rows = await db
-    .select({ number: tasks.number, title: tasks.title, status: tasks.status, position: tasks.position })
+    .select({
+      number: tasks.number,
+      title: tasks.title,
+      status: tasks.status,
+      position: tasks.position,
+      assigneeId: tasks.assigneeId,
+      priority: tasks.priority,
+      dueDate: tasks.dueDate,
+    })
     .from(tasks)
     .where(
       and(
@@ -73,13 +91,18 @@ export async function board(db: DB, projectId: number) {
       ),
     )
     .orderBy(asc(tasks.position), asc(tasks.id))
-  const columns: Record<Status, { number: number; title: string; position: string }[]> = {
-    todo: [],
-    doing: [],
-    done: [],
-  }
+  const columns: Record<Status, Omit<(typeof rows)[number], "status">[]> = { todo: [], doing: [], done: [] }
   for (const { status, ...card } of rows) columns[status].push(card)
-  return { project: { id: project.id, name: project.name }, version, columns }
+  const [archived] = await db
+    .select({ n: count() })
+    .from(tasks)
+    .where(and(eq(tasks.projectId, projectId), isNotNull(tasks.archivedAt)))
+  return {
+    project: { id: project.id, name: project.name, ghostsInMetrics: project.ghostsInMetrics },
+    version,
+    columns,
+    archivedCount: archived?.n ?? 0,
+  }
 }
 
 async function findTask(tx: DB | Tx, projectId: number, number: number, lock = false) {
@@ -108,8 +131,13 @@ export async function getTask(db: DB, projectId: number, number: number) {
   return {
     number: task.number,
     title: task.title,
+    description: task.description,
+    priority: task.priority,
+    dueDate: task.dueDate,
+    assigneeId: task.assigneeId,
     status: task.status,
     versionId: task.versionId,
+    archivedAt: task.archivedAt,
     createdAt: task.createdAt,
     transitions,
   }

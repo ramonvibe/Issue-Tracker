@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm"
 import { type Context, Hono, type MiddlewareHandler } from "hono"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { HTTPException } from "hono/http-exception"
+import { streamSSE } from "hono/streaming"
 import type { z } from "zod"
 import {
   login,
@@ -19,8 +20,19 @@ import {
 } from "./auth.ts"
 import type { DB } from "./db.ts"
 import { AppError } from "./errors.ts"
-import { createProject, listProjects, projectInput } from "./projects.ts"
+import { publish, subscribe } from "./events.ts"
+import { acceptInvite, checkInvite, createInvite } from "./invites.ts"
+import {
+  createProject,
+  getProject,
+  listProjects,
+  projectInput,
+  projectPatch,
+  updateProject,
+} from "./projects.ts"
+import { archiveTask, deleteTask, graveyard, patchInput, restoreTask, updateTask } from "./task-edit.ts"
 import { board, createTask, getTask, moveInput, moveTask, taskInput } from "./tasks.ts"
+import { listUsers, profileInput, updateProfile } from "./users.ts"
 
 export type AppConfig = {
   db: DB
@@ -35,6 +47,9 @@ type Env = { Variables: { user: SessionUser } }
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; " +
   "object-src 'none'; base-uri 'none'; frame-ancestors 'self' https://hub.cds.com.br; form-action 'self'"
+
+const HEARTBEAT_MS = 25_000
+const CLIENT_ID = /^[\w-]{1,64}$/
 
 const MAX_LOGIN_FAILURES = 10
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
@@ -54,6 +69,12 @@ const intParam = (c: Context, name: string, message: string) => {
 }
 const projectId = (c: Context) => intParam(c, "id", "Projeto não encontrado")
 const taskNumber = (c: Context) => intParam(c, "n", "Task não encontrada")
+
+// Tab id sent by the web client; events carry it so a tab never gets its own changes echoed back (R31).
+const clientIdOf = (c: Context) => {
+  const id = c.req.header("x-client-id")
+  return id && CLIENT_ID.test(id) ? id : undefined
+}
 
 export function createApp({ db, secureCookies, staticDir }: AppConfig) {
   const cookieName = secureCookies ? "__Host-hz_session" : "hz_session"
@@ -97,6 +118,10 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
     }
   }
 
+  // Always after the transaction committed (R31).
+  const emit = (c: Context, project: number, kind: string, number?: number) =>
+    publish(project, { kind, number, clientId: clientIdOf(c) })
+
   const requireUser: MiddlewareHandler<Env> = async (c, next) => {
     const token = getCookie(c, cookieName)
     const user = token ? await sessionUser(db, token) : null
@@ -117,6 +142,14 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
       startSession(c, await login(db, email, password))
       return c.body(null, 204)
     })
+    .get("/invites/:token", async (c) => {
+      await checkInvite(db, c.req.param("token"))
+      return c.json({ ok: true })
+    })
+    .post("/invites/:token", json(setupInput), async (c) => {
+      startSession(c, await acceptInvite(db, c.req.param("token"), c.req.valid("json")))
+      return c.body(null, 204)
+    })
     .use(requireUser)
     .delete("/session", async (c) => {
       await logout(db, getCookie(c, cookieName) ?? "")
@@ -124,20 +157,84 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
       return c.body(null, 204)
     })
     .get("/me", (c) => c.json(c.get("user")))
+    .patch("/me", json(profileInput), async (c) => {
+      await updateProfile(db, c.get("user").id, c.req.valid("json"))
+      return c.json(await sessionUser(db, getCookie(c, cookieName) ?? ""))
+    })
+    .get("/users", async (c) => c.json(await listUsers(db)))
+    .post("/invites", async (c) => {
+      if (c.get("user").role !== "admin") {
+        throw new AppError(403, "forbidden", "Só administradores podem convidar")
+      }
+      return c.json({ token: await createInvite(db, c.get("user").id) }, 201)
+    })
     .get("/projects", async (c) => c.json(await listProjects(db)))
     .post("/projects", json(projectInput), async (c) =>
       c.json(await createProject(db, c.req.valid("json")), 201),
     )
+    .patch("/projects/:id", json(projectPatch), async (c) => {
+      const project = await updateProject(db, projectId(c), c.req.valid("json"))
+      emit(c, project.id, "project")
+      return c.json({ id: project.id, name: project.name, ghostsInMetrics: project.ghostsInMetrics })
+    })
+    .get("/projects/:id/events", async (c) => {
+      const id = (await getProject(db, projectId(c))).id
+      const self = c.req.query("clientId")
+      return streamSSE(c, async (stream) => {
+        const unsubscribe = subscribe(id, (event) => {
+          if (self && event.clientId === self) return
+          void stream.writeSSE({
+            event: "change",
+            data: JSON.stringify({ kind: event.kind, number: event.number }),
+          })
+        })
+        // The first bytes also flush the headers, so EventSource fires `open` right away.
+        await stream.write("retry: 1000\n\n")
+        const heartbeat = setInterval(() => void stream.write(": ping\n\n"), HEARTBEAT_MS)
+        await new Promise<void>((resolve) => stream.onAbort(resolve))
+        clearInterval(heartbeat)
+        unsubscribe()
+      })
+    })
     .get("/projects/:id/board", async (c) => c.json(await board(db, projectId(c))))
-    .post("/projects/:id/tasks", json(taskInput), async (c) =>
-      c.json(await createTask(db, projectId(c), c.req.valid("json"), { userId: c.get("user").id }), 201),
-    )
+    .get("/projects/:id/graveyard", async (c) => c.json(await graveyard(db, projectId(c))))
+    .post("/projects/:id/tasks", json(taskInput), async (c) => {
+      const id = projectId(c)
+      const task = await createTask(db, id, c.req.valid("json"), { userId: c.get("user").id })
+      emit(c, id, "create", task.number)
+      return c.json(task, 201)
+    })
     .get("/projects/:id/tasks/:n", async (c) => c.json(await getTask(db, projectId(c), taskNumber(c))))
-    .post("/projects/:id/tasks/:n/move", json(moveInput), async (c) =>
-      c.json(
-        await moveTask(db, projectId(c), taskNumber(c), c.req.valid("json"), { userId: c.get("user").id }),
-      ),
-    )
+    .patch("/projects/:id/tasks/:n", json(patchInput), async (c) => {
+      const [id, number, body] = [projectId(c), taskNumber(c), c.req.valid("json")]
+      const task = await updateTask(db, id, number, body)
+      emit(c, id, Object.keys(body).every((k) => k === "assigneeId") ? "assign" : "edit", number)
+      return c.json(task)
+    })
+    .post("/projects/:id/tasks/:n/move", json(moveInput), async (c) => {
+      const [id, number] = [projectId(c), taskNumber(c)]
+      const moved = await moveTask(db, id, number, c.req.valid("json"), { userId: c.get("user").id })
+      emit(c, id, "move", number)
+      return c.json(moved)
+    })
+    .post("/projects/:id/tasks/:n/archive", async (c) => {
+      const [id, number] = [projectId(c), taskNumber(c)]
+      await archiveTask(db, id, number)
+      emit(c, id, "archive", number)
+      return c.body(null, 204)
+    })
+    .post("/projects/:id/tasks/:n/restore", async (c) => {
+      const [id, number] = [projectId(c), taskNumber(c)]
+      await restoreTask(db, id, number)
+      emit(c, id, "restore", number)
+      return c.body(null, 204)
+    })
+    .delete("/projects/:id/tasks/:n", async (c) => {
+      const [id, number] = [projectId(c), taskNumber(c)]
+      await deleteTask(db, id, number)
+      emit(c, id, "delete", number)
+      return c.body(null, 204)
+    })
 
   const app = new Hono()
   app.use(async (c, next) => {

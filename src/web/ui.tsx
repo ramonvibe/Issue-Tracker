@@ -1,4 +1,5 @@
-import { type ComponentProps, useEffect, useState } from "react"
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 
 const control =
   "w-full rounded-lg border border-border bg-surface text-sm text-text outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-3 focus:ring-accent/20"
@@ -39,13 +40,13 @@ export function ErrorText({ error }: { error: Error | null }) {
   ) : null
 }
 
-export type ToastMessage = { text: string; tone: "error" | "ok" }
+export type ToastMessage = { text: string; tone: "error" | "ok"; action?: { label: string; run: () => void } }
 
 // Floating message; errors are alerts, confirmations are polite status updates.
 export function Toast({ message, onDismiss }: { message: ToastMessage | null; onDismiss: () => void }) {
   useEffect(() => {
     if (!message) return
-    const timer = setTimeout(onDismiss, message.tone === "error" ? 6000 : 2500)
+    const timer = setTimeout(onDismiss, message.tone === "error" || message.action ? 6000 : 2500)
     return () => clearTimeout(timer)
   }, [message, onDismiss])
   if (!message) return null
@@ -60,6 +61,18 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
           className={`size-2 shrink-0 rounded-full ${message.tone === "error" ? "bg-danger" : "bg-[var(--st-done)]"}`}
         />
         <span>{message.text}</span>
+        {message.action && (
+          <button
+            type="button"
+            onClick={() => {
+              message.action?.run()
+              onDismiss()
+            }}
+            className="font-medium text-accent hover:underline"
+          >
+            {message.action.label}
+          </button>
+        )}
         <button
           type="button"
           onClick={onDismiss}
@@ -95,4 +108,93 @@ export function usePrefersReducedMotion() {
     return () => media.removeEventListener("change", update)
   }, [])
   return reduced
+}
+
+type TriggerProps = {
+  "data-trigger": true
+  "aria-haspopup": "dialog"
+  "aria-expanded": boolean
+  onClick: () => void
+}
+
+// Small floating panel anchored to its trigger. It is portalled to <body> and positioned with `fixed`, so the
+// scrolling columns never clip it. Esc closes only the popover (it stops the event), outside click closes it too.
+export function Popover({
+  trigger,
+  children,
+  align = "left",
+  label,
+  className = "",
+}: {
+  trigger: (props: TriggerProps) => ReactNode
+  children: (close: () => void) => ReactNode
+  align?: "left" | "right"
+  label: string
+  className?: string
+}) {
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const close = useCallback(() => {
+    setAt(null)
+    root.current?.querySelector<HTMLElement>("[data-trigger]")?.focus()
+  }, [])
+  const open = at !== null
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!root.current?.contains(t) && !panel.current?.contains(t)) setAt(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    }
+    const dismiss = () => setAt(null)
+    document.addEventListener("pointerdown", onDown)
+    document.addEventListener("keydown", onKey, true)
+    window.addEventListener("resize", dismiss)
+    document.addEventListener("scroll", dismiss, true)
+    return () => {
+      document.removeEventListener("pointerdown", onDown)
+      document.removeEventListener("keydown", onKey, true)
+      window.removeEventListener("resize", dismiss)
+      document.removeEventListener("scroll", dismiss, true)
+    }
+  }, [open, close])
+
+  const flip = at !== null && at.bottom + 280 > window.innerHeight
+  return (
+    <div ref={root} className={`inline-flex ${className}`}>
+      {trigger({
+        "data-trigger": true,
+        "aria-haspopup": "dialog",
+        "aria-expanded": open,
+        onClick: () => setAt(open ? null : (root.current?.getBoundingClientRect() ?? null)),
+      })}
+      {at &&
+        createPortal(
+          <div
+            ref={panel}
+            role="dialog"
+            aria-label={label}
+            data-popover-panel
+            style={{
+              top: flip ? undefined : at.bottom + 6,
+              bottom: flip ? window.innerHeight - at.top + 6 : undefined,
+              ...(align === "right"
+                ? { right: Math.max(8, window.innerWidth - at.right) }
+                : { left: Math.max(8, at.left) }),
+            }}
+            className="fixed z-50 max-h-[70dvh] min-w-48 max-w-[calc(100vw-1rem)] animate-pop overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-float"
+          >
+            {children(close)}
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
 }

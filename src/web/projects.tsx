@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { api, unwrap } from "./api.ts"
+import { InviteButton } from "./header-actions.tsx"
 import { ErrorText, inputClass } from "./ui.tsx"
 
 export function ProjectsPage() {
@@ -18,7 +19,10 @@ export function ProjectsPage() {
   return (
     <main className="mx-auto grid max-w-3xl gap-8 px-4 py-10">
       <div className="grid animate-fade-up gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Projetos</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Projetos</h1>
+          <InviteButton />
+        </div>
         <p className="text-sm text-muted">Escolha um quadro ou crie um novo.</p>
       </div>
       <form

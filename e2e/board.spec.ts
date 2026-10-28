@@ -99,7 +99,7 @@ test("Enter opens the panel with the transition history and Esc closes it", asyn
 
   await expect(page).toHaveURL(new RegExp(`/p/${id}/t/1$`))
   const panel = page.getByRole("dialog", { name: "Task #1" })
-  await expect(panel).toContainText("Revisar texto")
+  await expect(panel.getByLabel("Título")).toHaveValue("Revisar texto")
   await expect(panel.getByRole("listitem")).toHaveText([/Criada em A fazer/, /A fazer → Fazendo/])
 
   await page.keyboard.press("Escape")

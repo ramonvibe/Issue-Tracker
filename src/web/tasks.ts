@@ -1,6 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import type { InferRequestType, InferResponseType } from "hono/client"
+import { parseMentions } from "../shared/mentions.ts"
 import { api, unwrap } from "./api.ts"
-import { addCard, type Board, moveCard, type Placement } from "./board-cache.ts"
+import {
+  addCard,
+  type Board,
+  type CardFields,
+  moveCard,
+  type Placement,
+  patchCard,
+  removeCard,
+} from "./board-cache.ts"
+import type { User } from "./people.tsx"
+
+type TaskApi = (typeof api.projects)[":id"]["tasks"][":n"]
+export type TaskDetail = InferResponseType<TaskApi["$get"], 200>
+export type TaskPatch = InferRequestType<TaskApi["$patch"]>["json"]
 
 export const COLUMNS = [
   { status: "todo", title: "A fazer" },
@@ -39,6 +54,7 @@ export function useTaskMutations(projectId: number) {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: boardKey }),
         queryClient.invalidateQueries({ queryKey: ["task", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["graveyard", projectId] }),
       ])
     }
   }
@@ -47,10 +63,27 @@ export function useTaskMutations(projectId: number) {
     create: useMutation({
       mutationKey: [...boardKey, "create"],
       mutationFn: (title: string) => unwrap(api.projects[":id"].tasks.$post({ param, json: { title } })),
-      onMutate: (title) =>
-        optimistic((b) =>
-          addCard(b, { number: --tempNumber, title: title.trim(), position: "", pending: true }),
-        ),
+      onMutate: (raw) => {
+        // R6 R1: same parsing as the server, with the cached people list.
+        const people = queryClient.getQueryData<User[]>(["users"]) ?? []
+        const { title, assignee } = parseMentions(
+          raw,
+          people.map((u) => u.handle),
+        )
+        if (!title) throw new Error("Informe o título além da menção")
+        const assigneeId = people.find((u) => u.handle.toLowerCase() === assignee)?.id ?? null
+        return optimistic((b) =>
+          addCard(b, {
+            number: --tempNumber,
+            title,
+            position: "",
+            assigneeId,
+            priority: null,
+            dueDate: null,
+            pending: true,
+          }),
+        )
+      },
       onError: (_e, _v, snapshot) => rollback(snapshot),
       onSettled: () => refresh(),
     }),
@@ -63,5 +96,61 @@ export function useTaskMutations(projectId: number) {
       onError: (_e, _v, snapshot) => rollback(snapshot),
       onSettled: () => refresh(),
     }),
+    // R5 R8 R9: title, assignee and optional fields; the card and the open panel update at once.
+    patch: useMutation({
+      mutationKey: [...boardKey, "patch"],
+      mutationFn: ({ number, ...json }: { number: number } & TaskPatch) =>
+        unwrap(api.projects[":id"].tasks[":n"].$patch({ param: { ...param, n: String(number) }, json })),
+      onMutate: async ({ number, ...fields }) => {
+        const taskKey = ["task", projectId, number]
+        const card: CardFields = {}
+        for (const k of ["title", "assigneeId", "priority", "dueDate"] as const) {
+          if (fields[k] !== undefined) Object.assign(card, { [k]: fields[k] })
+        }
+        const board = await optimistic((b) => patchCard(b, number, card))
+        await queryClient.cancelQueries({ queryKey: taskKey })
+        const task = queryClient.getQueryData<TaskDetail>(taskKey)
+        if (task) queryClient.setQueryData(taskKey, { ...task, ...fields })
+        return { board, task, taskKey }
+      },
+      onError: (_e, _v, ctx) => {
+        if (!ctx) return
+        rollback(ctx.board)
+        if (ctx.task) queryClient.setQueryData(ctx.taskKey, ctx.task)
+      },
+      onSettled: () => refresh(),
+    }),
+    // R36: burying is immediate; the toast offers "Desfazer" (restore).
+    bury: useMutation({
+      mutationKey: [...boardKey, "bury"],
+      mutationFn: (number: number) =>
+        unwrap(api.projects[":id"].tasks[":n"].archive.$post({ param: { ...param, n: String(number) } })),
+      onMutate: (number) => optimistic((b) => removeCard(b, number)),
+      onError: (_e, _v, snapshot) => rollback(snapshot),
+      onSettled: () => refresh(),
+    }),
+    restore: useMutation({
+      mutationKey: [...boardKey, "restore"],
+      mutationFn: (number: number) =>
+        unwrap(api.projects[":id"].tasks[":n"].restore.$post({ param: { ...param, n: String(number) } })),
+      onSettled: () => refresh(),
+    }),
+    remove: useMutation({
+      mutationKey: [...boardKey, "remove"],
+      mutationFn: (number: number) =>
+        unwrap(api.projects[":id"].tasks[":n"].$delete({ param: { ...param, n: String(number) } })),
+      onSettled: () => refresh(),
+    }),
+    // R39
+    project: useMutation({
+      mutationKey: [...boardKey, "project"],
+      mutationFn: (json: { name?: string; ghostsInMetrics?: boolean }) =>
+        unwrap(api.projects[":id"].$patch({ param, json })),
+      onMutate: (json) => optimistic((b) => ({ ...b, project: { ...b.project, ...json } })),
+      onError: (_e, _v, snapshot) => rollback(snapshot),
+      onSettled: () => refresh(),
+    }),
   }
 }
+
+export const PRIORITY_LABEL = { high: "Alta", medium: "Média", low: "Baixa" } as const

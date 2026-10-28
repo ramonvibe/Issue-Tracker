@@ -55,7 +55,7 @@ export async function checkPassword(hash: string, password: string) {
 
 export const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex")
 
-async function createSession(db: DB | Tx, userId: number) {
+export async function createSession(db: DB | Tx, userId: number) {
   const token = randomBytes(32).toString("base64url")
   await db
     .insert(sessions)
@@ -109,7 +109,7 @@ async function freeHandle(db: DB | Tx, name: string) {
   }
 }
 
-async function insertUser(db: DB | Tx, input: z.infer<typeof userInput>): Promise<SessionUser> {
+export async function insertUser(db: DB | Tx, input: z.infer<typeof userInput>): Promise<SessionUser> {
   const passwordHash = await hashPassword(input.password)
   for (let attempt = 0; ; attempt++) {
     try {

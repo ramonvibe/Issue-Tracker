@@ -197,7 +197,7 @@ describe("board", () => {
     await create("A")
     await create("B")
     const result = await board(db, projectId)
-    expect(result.project).toEqual({ id: projectId, name: "Plataforma" })
+    expect(result.project).toEqual({ id: projectId, name: "Plataforma", ghostsInMetrics: true })
     expect(result.version.name).toBe("v1")
     expect(result.columns.todo.map((c) => c.title)).toEqual(["B", "A"])
     await expect(board(db, 999_999)).rejects.toMatchObject({ code: "not_found" })

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, Navigate, Outlet, useNavigate } from "@tanstack/react-router"
 import type { FormEvent } from "react"
 import { ApiError, api, unwrap } from "./api.ts"
+import { ProfileMenu } from "./profile.tsx"
 import { Button, ErrorText, Field, Logo } from "./ui.tsx"
 
 const fields = (e: FormEvent<HTMLFormElement>) =>
@@ -84,12 +85,7 @@ export function AuthedLayout() {
           <Logo />
         </Link>
         <div className="flex items-center gap-2 text-sm">
-          <span
-            aria-hidden="true"
-            className="grid size-7 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-muted"
-          >
-            {me.data.name.slice(0, 1).toUpperCase()}
-          </span>
+          <ProfileMenu me={me.data} />
           <span className="hidden text-muted sm:inline">{me.data.name}</span>
           <Button variant="ghost" className="h-8 px-2.5" onClick={() => logout.mutate()}>
             Sair
