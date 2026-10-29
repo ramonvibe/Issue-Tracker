@@ -7,6 +7,7 @@ import { InvitePage } from "./invite.tsx"
 import { AuthedLayout, LoginPage } from "./login.tsx"
 import { MetricsPage } from "./metrics-route.tsx"
 import { OverviewPage } from "./overview-page.tsx"
+import { ForgotPasswordPage, ResetPasswordPage } from "./password-reset.tsx"
 import { ProjectsPage } from "./projects.tsx"
 import { boardSearch, metricsSearch } from "./search.ts"
 import "./styles.css"
@@ -16,6 +17,12 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 const root = createRootRoute({ component: Outlet })
 const login = createRoute({ getParentRoute: () => root, path: "/login", component: LoginPage })
 const invite = createRoute({ getParentRoute: () => root, path: "/convite/$token", component: InvitePage })
+const forgot = createRoute({ getParentRoute: () => root, path: "/esqueci", component: ForgotPasswordPage })
+const reset = createRoute({
+  getParentRoute: () => root,
+  path: "/redefinir/$token",
+  component: ResetPasswordPage,
+})
 const authed = createRoute({ getParentRoute: () => root, id: "authed", component: AuthedLayout })
 const projects = createRoute({ getParentRoute: () => authed, path: "/", component: ProjectsPage })
 // The task panel (/p/$id/t/$n) is a child route that renders nothing itself: BoardPage reads the param and draws the drawer.
@@ -48,6 +55,8 @@ const router = createRouter({
   routeTree: root.addChildren([
     login,
     invite,
+    forgot,
+    reset,
     authed.addChildren([projects, allTasks, myTasks, board.addChildren([panel]), metrics]),
   ]),
 })

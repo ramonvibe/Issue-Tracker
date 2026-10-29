@@ -153,6 +153,10 @@ Regras:
 
 - **R47** No menu do perfil (avatar do cabeçalho), cada pessoa adiciona, troca ou remove a própria foto: PNG, JPEG, GIF (animado inclusive) ou WebP, até 5 MB **[D]**. O tipo é conferido pelo conteúdo do arquivo, não pelo nome; outro formato (SVG inclusive) responde 422, e acima do limite, 413. A foto aparece em todo lugar onde o avatar da pessoa aparece: cards, painel, listas, autocomplete e cabeçalho. Sem foto, ficam as iniciais. As outras pessoas veem a foto nova em até 1 minuto ou ao recarregar **[D]**.
 
+### Redefinir senha
+
+- **R48** Na tela de entrada, "Esqueci minha senha" pede o email e manda um link para criar uma nova senha. O link vale 1 hora e serve uma vez. Ao salvar a nova senha, a pessoa já entra, todas as outras sessões dela são encerradas e os outros links pendentes dela deixam de valer. A resposta é a mesma exista ou não a conta, para não revelar quem tem cadastro. Cada email recebe no máximo 3 links por hora **[D]**. Link inválido, usado ou vencido responde 410. O envio usa SMTP (`SMTP_URL`, `MAIL_FROM`); sem SMTP configurado, o link "Esqueci minha senha" não aparece.
+
 ## 5. Telas
 
 São 4 telas mais 2 gavetas (task e Cemitério) e 1 popover de configurações. Não há tela de configurações.
@@ -230,3 +234,4 @@ As transições são gravadas desde o bolt 1, então o bolt 5 não precisa de mi
 - Enterrar, ressuscitar e excluir não gravam transição (não são mudança de coluna).
 - Tempo real: um evento remoto que chega durante um arrasto espera o arrasto terminar.
 - Foto de perfil (R47): limite de 5 MB; guardada no Postgres, sem recorte nem redimensionamento; GIF anima mesmo com `prefers-reduced-motion`; a foto nova chega aos outros pela lista de pessoas (até 1 minuto), não por SSE.
+- Redefinir senha (R48): link de 1 hora, no máximo 3 emails por hora por conta, sem confirmação da nova senha (um campo só, como no convite).

@@ -27,6 +27,14 @@ import { acceptInvite, checkInvite, createInvite } from "./invites.ts"
 import { metricsQuery, projectMetrics } from "./metrics-query.ts"
 import { overviewMetrics } from "./overview-query.ts"
 import {
+  checkReset,
+  type Mailer,
+  requestReset,
+  resetInput,
+  resetPassword,
+  resetRequestInput,
+} from "./password-reset.ts"
+import {
   createProject,
   getProject,
   listProjects,
@@ -59,6 +67,10 @@ export type AppConfig = {
   // True when served over HTTPS: Secure + SameSite=None + Partitioned cookies, required inside the hub.cds.com.br iframe.
   secureCookies: boolean
   staticDir?: string
+  // R48: without a mailer, "Esqueci minha senha" is off (the login page hides the link).
+  mailer?: Mailer
+  // Public address of the app, for links sent by email.
+  baseUrl?: string
 }
 
 type Env = { Variables: { user: SessionUser } }
@@ -109,7 +121,7 @@ const clientIdOf = (c: Context) => {
   return id && CLIENT_ID.test(id) ? id : undefined
 }
 
-export function createApp({ db, secureCookies, staticDir }: AppConfig) {
+export function createApp({ db, secureCookies, staticDir, mailer, baseUrl = "" }: AppConfig) {
   const cookieName = secureCookies ? "__Host-hz_session" : "hz_session"
   const failures = new Map<string, { count: number; resetAt: number }>()
 
@@ -165,7 +177,9 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
 
   const api = new Hono<Env>()
     // Public routes. Everything registered after `requireUser` needs a session.
-    .get("/setup", async (c) => c.json({ needed: await setupNeeded(db) }))
+    .get("/setup", async (c) =>
+      c.json({ needed: await setupNeeded(db), passwordReset: mailer !== undefined }),
+    )
     .post("/setup", json(setupInput), async (c) => {
       startSession(c, await setup(db, c.req.valid("json")))
       return c.body(null, 204)
@@ -181,6 +195,19 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
     })
     .post("/invites/:token", json(setupInput), async (c) => {
       startSession(c, await acceptInvite(db, c.req.param("token"), c.req.valid("json")))
+      return c.body(null, 204)
+    })
+    .post("/password-resets", json(resetRequestInput), async (c) => {
+      if (!mailer) throw new AppError(404, "not_found", "Redefinição de senha por email não está configurada")
+      await requestReset(db, c.req.valid("json").email, mailer, baseUrl)
+      return c.body(null, 204)
+    })
+    .get("/password-resets/:token", async (c) => {
+      await checkReset(db, c.req.param("token"))
+      return c.json({ ok: true })
+    })
+    .post("/password-resets/:token", json(resetInput), async (c) => {
+      startSession(c, await resetPassword(db, c.req.param("token"), c.req.valid("json").password))
       return c.body(null, 204)
     })
     .use(requireUser)

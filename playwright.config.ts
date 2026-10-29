@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: {
     command: "pnpm build && node e2e/reset-db.ts && node src/server/index.ts",
     url: `http://localhost:${port}/healthz`,
-    env: { PORT: String(port), DATABASE_URL: databaseUrl },
+    env: { PORT: String(port), DATABASE_URL: databaseUrl, MAIL_LOG: "true" },
     reuseExistingServer: false,
     timeout: 60_000,
   },

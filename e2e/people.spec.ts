@@ -244,6 +244,8 @@ test("R39 the settings popover renames the project and persists the ghosts flag"
   await name.fill("Renomeado")
   await page.keyboard.press("Enter")
   await expect(page.getByRole("heading", { name: "Renomeado" })).toBeVisible()
+  // Saving closes the popover; reopening before it closes would toggle it shut instead.
+  await expect(name).toBeHidden()
 
   await page.getByRole("button", { name: "Configurações do projeto" }).click()
   const flag = page.getByLabel("Remover fantasmas das métricas")

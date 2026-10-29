@@ -6,6 +6,9 @@ services:
       DATABASE_URL: postgres://horizonte:horizonte@db:5432/horizonte
       PORT: 8080
       BASE_URL: ${BASE_URL:-http://localhost:8080}
+      # "Esqueci minha senha" (R48): off unless SMTP_URL is set.
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     ports:
       - "127.0.0.1:${PORT:-8080}:8080"
     depends_on:

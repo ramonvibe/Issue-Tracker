@@ -10,6 +10,14 @@ docker compose up --build
 
 Abra http://localhost:8080. No primeiro acesso, crie a conta de administrador. As migrações rodam quando o app inicia. Para rodar dentro do iframe do `hub.cds.com.br`, defina `BASE_URL=https://...`.
 
+"Esqueci minha senha" manda o link por email e só aparece com SMTP configurado. O link usa `BASE_URL`:
+
+```bash
+SMTP_URL='smtps://usuario:senha@smtp.exemplo.com:465' MAIL_FROM='Motion <motion@exemplo.com>' docker compose up --build
+```
+
+Em `pnpm dev`, os emails não são enviados: aparecem no terminal do servidor (`MAIL_LOG=true`).
+
 ## Desenvolver
 
 ```bash

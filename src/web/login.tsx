@@ -62,6 +62,11 @@ export function LoginPage() {
           <Button type="submit" disabled={submit.isPending} className="mt-1 w-full">
             {needed ? "Criar e entrar" : "Entrar"}
           </Button>
+          {!needed && setup.data.passwordReset && (
+            <Link to="/esqueci" className="justify-self-center text-sm text-muted hover:text-text">
+              Esqueci minha senha
+            </Link>
+          )}
         </form>
       </div>
     </main>

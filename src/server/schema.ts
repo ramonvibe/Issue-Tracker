@@ -67,6 +67,17 @@ export const invites = pgTable("invites", {
   usedAt: tstz("used_at"),
 })
 
+// R48: "Esqueci minha senha". Same shape as invites: only the hash is stored, single use.
+export const passwordResets = pgTable("password_resets", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: ref("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+  expiresAt: tstz("expires_at").notNull(),
+  usedAt: tstz("used_at"),
+})
+
 export const projects = pgTable(
   "projects",
   {

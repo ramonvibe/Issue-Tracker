@@ -36,7 +36,7 @@ describe("http", () => {
 
   test("setup, me, logout", async () => {
     const { request } = client()
-    expect(await (await request("GET", "/api/setup")).json()).toEqual({ needed: true })
+    expect(await (await request("GET", "/api/setup")).json()).toEqual({ needed: true, passwordReset: false })
     expect((await request("POST", "/api/setup", admin)).status).toBe(204)
     expect(await (await request("GET", "/api/me")).json()).toMatchObject({
       email: admin.email,
