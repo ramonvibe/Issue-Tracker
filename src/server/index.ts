@@ -31,6 +31,7 @@ const app = createApp({
     : baseUrl.startsWith("https://"),
   staticDir: process.env.STATIC_DIR ?? "dist/web",
   mailer: mailer(),
+  trustProxy: process.env.TRUST_PROXY === "true",
   baseUrl,
 })
 const server = serve({ fetch: app.fetch, port }, () => console.log(`motion ready on ${baseUrl}`))

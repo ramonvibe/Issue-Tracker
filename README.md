@@ -18,6 +18,43 @@ SMTP_URL='smtps://usuario:senha@smtp.exemplo.com:465' MAIL_FROM='Motion <motion@
 
 Em `pnpm dev`, os emails não são enviados: aparecem no terminal do servidor (`MAIL_LOG=true`).
 
+## Produção (servidor novo)
+
+Servidor Linux vazio (Ubuntu ou Debian) e um domínio. O HTTPS é obrigatório: dentro do iframe do hub, o cookie de sessão só funciona com HTTPS. O Caddy (em `compose.prod.yaml`) pede e renova o certificado sozinho.
+
+1. No DNS, crie um registro `A` do domínio (ex.: `motion.cds.com.br`) apontando para o IP do servidor.
+2. No servidor, instale o Docker e libere as portas (libere o SSH **antes** de ligar o firewall, ou você perde o acesso):
+
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo ufw allow OpenSSH && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw enable
+   ```
+
+3. Da sua máquina, envie o código:
+
+   ```bash
+   rsync -az --exclude node_modules --exclude dist --exclude .git --exclude test-results --exclude playwright-report --exclude .vitest --exclude .env \
+     ~/code/Issue-Tracker/ usuario@IP-DO-SERVIDOR:~/motion/
+   ```
+
+4. No servidor, crie o `.env` e preencha `DOMAIN`, `POSTGRES_PASSWORD` (`openssl rand -hex 24`) e o SMTP:
+
+   ```bash
+   cd ~/motion && cp .env.example .env && nano .env
+   ```
+
+5. Suba e abra `https://<DOMAIN>` para criar o administrador:
+
+   ```bash
+   sudo docker compose up -d --build
+   ```
+
+Atualizar: repita o passo 3 e o `docker compose up -d --build`. Logs: `sudo docker compose logs -f app`. Backup do banco:
+
+```bash
+sudo docker compose exec db pg_dump -U horizonte horizonte > backup-$(date +%F).sql
+```
+
 ## Desenvolver
 
 ```bash

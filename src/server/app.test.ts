@@ -80,6 +80,25 @@ describe("http", () => {
     expect((await attempt()).status).toBe(429)
   })
 
+  test("behind a trusted proxy, the login limit is per client (X-Forwarded-For), not per proxy", async () => {
+    const app = createApp({ db, secureCookies: false, trustProxy: true })
+    const login = (ip: string, password: string) =>
+      app.request("/api/session", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": `9.9.9.9, ${ip}` },
+        body: JSON.stringify({ email: admin.email, password }),
+      })
+    await app.request("/api/setup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(admin),
+    })
+    for (let i = 0; i < 10; i++) expect((await login("10.0.0.1", "senha-errada-123")).status).toBe(401)
+    expect((await login("10.0.0.1", admin.password)).status).toBe(429)
+    // Another client behind the same proxy, and a spoofed first entry, do not share the lockout.
+    expect((await login("10.0.0.2", admin.password)).status).toBe(204)
+  })
+
   test("task routes need a session and unknown ids are 404", async () => {
     const { request } = client()
     expect((await request("GET", "/api/projects")).status).toBe(401)

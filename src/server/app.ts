@@ -71,6 +71,9 @@ export type AppConfig = {
   mailer?: Mailer
   // Public address of the app, for links sent by email.
   baseUrl?: string
+  // Behind a reverse proxy (Caddy in compose.prod.yaml) every request comes from the proxy's address; the
+  // client's is the last X-Forwarded-For entry, the one the proxy itself appended.
+  trustProxy?: boolean
 }
 
 type Env = { Variables: { user: SessionUser } }
@@ -121,7 +124,14 @@ const clientIdOf = (c: Context) => {
   return id && CLIENT_ID.test(id) ? id : undefined
 }
 
-export function createApp({ db, secureCookies, staticDir, mailer, baseUrl = "" }: AppConfig) {
+export function createApp({
+  db,
+  secureCookies,
+  staticDir,
+  mailer,
+  baseUrl = "",
+  trustProxy = false,
+}: AppConfig) {
   const cookieName = secureCookies ? "__Host-hz_session" : "hz_session"
   const failures = new Map<string, { count: number; resetAt: number }>()
 
@@ -136,9 +146,9 @@ export function createApp({ db, secureCookies, staticDir, mailer, baseUrl = "" }
       maxAge: SESSION_TTL_SECONDS,
     })
 
-  // shortcut: keyed by the socket address, so behind a reverse proxy every user shares one bucket;
-  // read X-Forwarded-For from a trusted proxy when the app is deployed behind one.
   const clientIp = (c: Context) => {
+    const forwarded = trustProxy ? c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim() : undefined
+    if (forwarded) return forwarded
     try {
       return getConnInfo(c).remote.address ?? "unknown"
     } catch {

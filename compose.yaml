@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://horizonte:horizonte@db:5432/horizonte
+      DATABASE_URL: postgres://horizonte:${POSTGRES_PASSWORD:-horizonte}@db:5432/horizonte
       PORT: 8080
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       # "Esqueci minha senha" (R48): off unless SMTP_URL is set.
@@ -21,7 +21,8 @@ services:
     environment:
       POSTGRES_DB: horizonte
       POSTGRES_USER: horizonte
-      POSTGRES_PASSWORD: horizonte
+      # Only read when the volume is created: set it before the first `up` on a server.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-horizonte}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
     volumes:

@@ -1,0 +1,24 @@
+# Production on a bare server: HTTPS by Caddy (automatic Let's Encrypt) in front of the app.
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Settings come from .env (see .env.example).
+services:
+  app:
+    environment:
+      BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+      TRUST_PROXY: "true"
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
