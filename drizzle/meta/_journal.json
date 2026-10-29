@@ -15,6 +15,13 @@
       "when": 1793218222840,
       "tag": "0001_cuddly_magus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793285022164,
+      "tag": "0002_oval_giant_man",
+      "breakpoints": true
     }
   ]
 }

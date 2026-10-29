@@ -149,6 +149,10 @@ Regras:
 
 - **R46** O botão no cabeçalho alterna entre claro e escuro. O padrão segue o sistema, e a escolha fica salva no navegador. As superfícies não têm vidro (testado e descartado em 2026-10-28). O cabeçalho não tem fundo próprio. Atrás de tudo há um fundo animado de espaço (decorativo, sem informação).
 
+### Foto de perfil
+
+- **R47** No menu do perfil (avatar do cabeçalho), cada pessoa adiciona, troca ou remove a própria foto: PNG, JPEG, GIF (animado inclusive) ou WebP, até 5 MB **[D]**. O tipo é conferido pelo conteúdo do arquivo, não pelo nome; outro formato (SVG inclusive) responde 422, e acima do limite, 413. A foto aparece em todo lugar onde o avatar da pessoa aparece: cards, painel, listas, autocomplete e cabeçalho. Sem foto, ficam as iniciais. As outras pessoas veem a foto nova em até 1 minuto ou ao recarregar **[D]**.
+
 ## 5. Telas
 
 São 4 telas mais 2 gavetas (task e Cemitério) e 1 popover de configurações. Não há tela de configurações.
@@ -225,3 +229,4 @@ As transições são gravadas desde o bolt 1, então o bolt 5 não precisa de mi
 - Atalhos extras: `a` atribui a mim (ou tira, se já sou eu), `#` enterra, `m` alterna Board/Métricas.
 - Enterrar, ressuscitar e excluir não gravam transição (não são mudança de coluna).
 - Tempo real: um evento remoto que chega durante um arrasto espera o arrasto terminar.
+- Foto de perfil (R47): limite de 5 MB; guardada no Postgres, sem recorte nem redimensionamento; GIF anima mesmo com `prefers-reduced-motion`; a foto nova chega aos outros pela lista de pessoas (até 1 minuto), não por SSE.

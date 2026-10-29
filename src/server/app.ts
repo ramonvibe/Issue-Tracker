@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static"
 import { zValidator } from "@hono/zod-validator"
 import { sql } from "drizzle-orm"
 import { type Context, Hono, type MiddlewareHandler } from "hono"
+import { bodyLimit } from "hono/body-limit"
 import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import { HTTPException } from "hono/http-exception"
 import { streamSSE } from "hono/streaming"
@@ -35,7 +36,15 @@ import {
 } from "./projects.ts"
 import { archiveTask, deleteTask, graveyard, patchInput, restoreTask, updateTask } from "./task-edit.ts"
 import { board, createTask, getTask, moveInput, moveTask, projectTags, taskInput } from "./tasks.ts"
-import { listUsers, profileInput, updateProfile } from "./users.ts"
+import {
+  AVATAR_MAX_BYTES,
+  getAvatar,
+  listUsers,
+  profileInput,
+  removeAvatar,
+  setAvatar,
+  updateProfile,
+} from "./users.ts"
 import {
   closeInput,
   closeVersion,
@@ -186,6 +195,31 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
       return c.json(await sessionUser(db, getCookie(c, cookieName) ?? ""))
     })
     .get("/users", async (c) => c.json(await listUsers(db)))
+    // R47: the raw image is the body (no multipart); the server checks its type from the bytes.
+    .put(
+      "/me/avatar",
+      bodyLimit({
+        maxSize: AVATAR_MAX_BYTES,
+        onError: () => {
+          throw new AppError(413, "avatar_too_large", "A foto deve ter até 5 MB")
+        },
+      }),
+      async (c) => {
+        await setAvatar(db, c.get("user").id, new Uint8Array(await c.req.arrayBuffer()))
+        return c.json(await sessionUser(db, getCookie(c, cookieName) ?? ""))
+      },
+    )
+    .delete("/me/avatar", async (c) => {
+      await removeAvatar(db, c.get("user").id)
+      return c.json(await sessionUser(db, getCookie(c, cookieName) ?? ""))
+    })
+    .get("/users/:id/avatar", async (c) => {
+      const avatar = await getAvatar(db, intParam(c, "id", "Usuário não encontrado"))
+      // The URL carries ?v=<version>, so a cached copy never goes stale.
+      c.header("Cache-Control", "private, max-age=31536000, immutable")
+      c.header("Content-Type", avatar.type)
+      return c.body(new Uint8Array(avatar.data))
+    })
     .post("/invites", async (c) => {
       if (c.get("user").role !== "admin") {
         throw new AppError(403, "forbidden", "Só administradores podem convidar")
@@ -302,7 +336,8 @@ export function createApp({ db, secureCookies, staticDir }: AppConfig) {
     c.header("Content-Security-Policy", CSP)
     c.header("X-Content-Type-Options", "nosniff")
     c.header("Referrer-Policy", "same-origin")
-    if (!c.req.path.startsWith("/assets/")) c.header("Cache-Control", "no-store")
+    if (!c.req.path.startsWith("/assets/") && !c.res.headers.has("Cache-Control"))
+      c.header("Cache-Control", "no-store")
   })
   // Same idea as Go's http.CrossOriginProtection: browsers send Sec-Fetch-Site; older ones send Origin.
   app.use("/api/*", async (c, next) => {

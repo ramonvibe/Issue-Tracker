@@ -327,12 +327,12 @@ describe("realtime", () => {
   })
 })
 
-test("users list needs a session and exposes only id, name and handle", async () => {
+test("R47 users list needs a session and exposes only id, name, handle and photo version", async () => {
   expect((await client().request("GET", "/api/users")).status).toBe(401)
   await createUser(db, { ...admin, role: "admin" })
   const { request } = client()
   await request("POST", "/api/session", { email: admin.email, password: admin.password })
   expect(await (await request("GET", "/api/users")).json()).toEqual([
-    { id: expect.any(Number), name: "Ana", handle: "ana" },
+    { id: expect.any(Number), name: "Ana", handle: "ana", avatar: null },
   ])
 })

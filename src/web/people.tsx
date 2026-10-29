@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react"
 import { api, unwrap } from "./api.ts"
 import { Popover } from "./ui.tsx"
 
-export type User = { id: number; name: string; handle: string }
+export type User = { id: number; name: string; handle: string; avatar: number | null }
 
 export const useUsers = () =>
   useQuery({ queryKey: ["users"], queryFn: () => unwrap(api.users.$get()), staleTime: 60_000 })
@@ -14,18 +14,19 @@ const initials = (name: string) => {
   return ((words[0]?.[0] ?? "?") + (words.length > 1 ? (words.at(-1)?.[0] ?? "") : "")).toUpperCase()
 }
 
-// Deterministic colour per user. White text on 28% lightness stays above 4.5:1 for every hue.
+// R47: the user's photo when there is one; otherwise (or if it fails to load) initials on a deterministic
+// colour. White text on 28% lightness stays above 4.5:1 for every hue.
 export function Avatar({
   user,
   size = 24,
 }: {
-  user: { id: number; name: string } | undefined
+  user: { id: number; name: string; avatar?: number | null } | undefined
   size?: number
 }) {
   return (
     <span
       aria-hidden="true"
-      className="grid shrink-0 place-items-center rounded-full font-semibold text-white"
+      className="relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold text-white"
       style={{
         width: size,
         height: size,
@@ -34,6 +35,19 @@ export function Avatar({
       }}
     >
       {user ? initials(user.name) : "?"}
+      {user?.avatar ? (
+        <img
+          key={user.avatar}
+          src={`/api/users/${user.id}/avatar?v=${user.avatar}`}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full object-cover"
+          onError={(e) => {
+            e.currentTarget.hidden = true
+          }}
+        />
+      ) : null}
     </span>
   )
 }

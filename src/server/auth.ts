@@ -5,6 +5,7 @@ import { z } from "zod"
 import type { DB, Tx } from "./db.ts"
 import { AppError, isUniqueViolation } from "./errors.ts"
 import { ROLES, sessions, users } from "./schema.ts"
+import { avatarColumn } from "./users.ts"
 
 const derive = promisify(pbkdf2)
 const ITERATIONS = 600_000
@@ -30,6 +31,7 @@ export type SessionUser = {
   handle: string
   email: string
   role: (typeof ROLES)[number]
+  avatar: number | null
 }
 
 export async function hashPassword(password: string) {
@@ -155,7 +157,14 @@ export async function login(db: DB, email: string, password: string) {
 
 export async function sessionUser(db: DB, token: string): Promise<SessionUser | null> {
   const [user] = await db
-    .select({ id: users.id, name: users.name, handle: users.handle, email: users.email, role: users.role })
+    .select({
+      id: users.id,
+      name: users.name,
+      handle: users.handle,
+      email: users.email,
+      role: users.role,
+      avatar: avatarColumn,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, tokenHash(token)), gt(sessions.expiresAt, sql`now()`)))

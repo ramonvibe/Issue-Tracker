@@ -18,6 +18,7 @@ const id = () => bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAs
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 const ref = (name: string) => bigint(name, { mode: "number" })
 const tstz = (name: string) => timestamp(name, { withTimezone: true })
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" })
 
 export const ROLES = ["admin", "member"] as const
 export const STATUSES = ["todo", "doing", "done"] as const
@@ -33,6 +34,10 @@ export const users = pgTable(
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
     role: text("role", { enum: ROLES }).notNull().default("member"),
+    // R47: profile photo. avatarVersion goes in the image URL, so browsers cache each version forever.
+    avatar: bytea("avatar"),
+    avatarType: text("avatar_type"),
+    avatarVersion: integer("avatar_version").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
