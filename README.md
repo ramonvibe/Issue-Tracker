@@ -1,6 +1,42 @@
-# Motion
+<p align="center">
+  <img src="motion-logo-idea.png" alt="Motion" width="96">
+</p>
 
-Issue tracker simples e em tempo real: um Kanban por projeto (A fazer → Fazendo → Concluído), com versões e métricas. A fonte da verdade é `spec.md`, e as regras do projeto estão em `constitution.md`.
+<h1 align="center">Motion</h1>
+
+<p align="center">
+  Issue tracker simples e em tempo real.<br>
+  Crie a task, atribua, entregue, com o mínimo de cliques.
+</p>
+
+<p align="center">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="React" src="https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB">
+  <img alt="Hono" src="https://img.shields.io/badge/Hono-E36002?logo=hono&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white">
+  <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
+</p>
+
+---
+
+Um Kanban por projeto (A fazer → Fazendo → Concluído), com versões e métricas. Em caso de dúvida, vence a opção com menos cliques, menos campos e menos telas.
+
+O projeto segue Spec-Driven Development: a fonte da verdade é [`spec.md`](spec.md) e as regras do projeto estão em [`constitution.md`](constitution.md). Cada teste leva o ID da regra que cobre.
+
+## Recursos
+
+- **Kanban em tempo real**: o que um muda, todos veem na hora.
+- **Só o título é obrigatório**: o resto é opcional.
+- **Teclado primeiro**: `c` cria, `h`/`l` move, `a` atribui a mim ([lista completa](#atalhos-do-board)).
+- **Versões**: marcos de entrega; ao fechar, as tasks concluídas ficam registradas nela.
+- **Métricas**: WIP, lead time e cycle time (mediana e p85) e throughput semanal, calculados a partir das transições.
+- **Cemitério**: tasks abandonadas são arquivadas antes de excluídas.
+- **Tags, visão "Todas" e "Minhas", tema claro e escuro, foto de perfil.**
+- **Reset de senha por email** e embutível em iframe (HTTPS).
+
+## Stack
+
+React 19 + Vite + TanStack Router/Query + Tailwind · Hono (Node) · PostgreSQL + Drizzle · Vitest + Playwright · Caddy em produção.
 
 ## Rodar
 
