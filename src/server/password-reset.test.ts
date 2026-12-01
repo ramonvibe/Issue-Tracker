@@ -114,3 +114,50 @@ describe("redefinir senha", () => {
     expect((await guest("POST", "/api/password-resets", { email: admin.email })).status).toBe(404)
   })
 })
+
+describe("changing passwords while signed in", () => {
+  test("anyone changes their own with the current one; other sessions end, this one stays", async () => {
+    const { client } = server(false)
+    const a = client()
+    await a("POST", "/api/setup", admin)
+    const other = client()
+    await other("POST", "/api/session", { email: admin.email, password: admin.password })
+
+    expect(
+      (await a("PUT", "/api/me/password", { current: "errada-errada-1", password: NEW_PASSWORD })).status,
+    ).toBe(422)
+    expect((await a("PUT", "/api/me/password", { current: admin.password, password: "curta" })).status).toBe(
+      422,
+    )
+    expect(
+      (await a("PUT", "/api/me/password", { current: admin.password, password: NEW_PASSWORD })).status,
+    ).toBe(204)
+
+    expect((await a("GET", "/api/me")).status).toBe(200)
+    expect((await other("GET", "/api/me")).status).toBe(401)
+    expect(
+      (await client()("POST", "/api/session", { email: admin.email, password: NEW_PASSWORD })).status,
+    ).toBe(204)
+  })
+
+  test("an admin sets someone's password; a member cannot", async () => {
+    const { client } = server(false)
+    const a = client()
+    await a("POST", "/api/setup", admin)
+    const { token } = await (await a("POST", "/api/invites")).json()
+    const bia = client()
+    const bruno = { name: "Bia", email: "bia@example.com", password: "senha-da-bia-123" }
+    expect((await bia("POST", `/api/invites/${token}`, bruno)).ok).toBe(true)
+    const { id } = await (await bia("GET", "/api/me")).json()
+    const { id: adminId } = await (await a("GET", "/api/me")).json()
+
+    expect((await bia("PUT", `/api/users/${adminId}/password`, { password: NEW_PASSWORD })).status).toBe(403)
+    expect((await a("PUT", "/api/users/999/password", { password: NEW_PASSWORD })).status).toBe(404)
+    expect((await a("PUT", `/api/users/${id}/password`, { password: NEW_PASSWORD })).status).toBe(204)
+
+    expect((await bia("GET", "/api/me")).status).toBe(401)
+    expect(
+      (await client()("POST", "/api/session", { email: bruno.email, password: NEW_PASSWORD })).status,
+    ).toBe(204)
+  })
+})

@@ -46,11 +46,15 @@ import { archiveTask, deleteTask, graveyard, patchInput, restoreTask, updateTask
 import { board, createTask, getTask, moveInput, moveTask, projectTags, taskInput } from "./tasks.ts"
 import {
   AVATAR_MAX_BYTES,
+  adminPasswordInput,
+  changeOwnPassword,
+  changePasswordInput,
   getAvatar,
   listUsers,
   profileInput,
   removeAvatar,
   setAvatar,
+  setPassword,
   updateProfile,
 } from "./users.ts"
 import {
@@ -232,6 +236,18 @@ export function createApp({
       return c.json(await sessionUser(db, getCookie(c, cookieName) ?? ""))
     })
     .get("/users", async (c) => c.json(await listUsers(db)))
+    .put("/me/password", json(changePasswordInput), async (c) => {
+      await changeOwnPassword(db, c.get("user").id, c.req.valid("json"), getCookie(c, cookieName) ?? "")
+      return c.body(null, 204)
+    })
+    // An admin sets someone's password (no email needed); that person's sessions end.
+    .put("/users/:id/password", json(adminPasswordInput), async (c) => {
+      if (c.get("user").role !== "admin") {
+        throw new AppError(403, "forbidden", "Só administradores podem redefinir senhas")
+      }
+      await setPassword(db, intParam(c, "id", "Usuário não encontrado"), c.req.valid("json").password)
+      return c.body(null, 204)
+    })
     // R47: the raw image is the body (no multipart); the server checks its type from the bytes.
     .put(
       "/me/avatar",

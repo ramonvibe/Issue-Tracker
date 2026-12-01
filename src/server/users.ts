@@ -1,8 +1,9 @@
-import { asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, ne, sql } from "drizzle-orm"
 import { z } from "zod"
+import { checkPassword, hashPassword, tokenHash } from "./auth.ts"
 import type { DB } from "./db.ts"
 import { AppError, isUniqueViolation } from "./errors.ts"
-import { users } from "./schema.ts"
+import { sessions, users } from "./schema.ts"
 
 // R47: the photo's version, or null without a photo. The web client builds /api/users/:id/avatar?v=<version>.
 export const avatarColumn = sql<
@@ -74,4 +75,41 @@ export async function getAvatar(db: DB, id: number) {
     .where(eq(users.id, id))
   if (!row?.data || !row.type) throw new AppError(404, "not_found", "Sem foto")
   return { data: row.data, type: row.type }
+}
+
+export const changePasswordInput = z.object({ current: z.string().max(256), password: z.string() })
+export const adminPasswordInput = z.object({ password: z.string() })
+
+// Sets a new password and ends every session of that user but `keepToken` (the caller's own, when changing it
+// for themselves): whoever knew the old password is out.
+export async function setPassword(db: DB, userId: number, password: string, keepToken?: string) {
+  const passwordHash = await hashPassword(password)
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(users)
+      .set({ passwordHash })
+      .where(eq(users.id, userId))
+      .returning({ id: users.id })
+    if (!row) throw new AppError(404, "not_found", "Usuário não encontrado")
+    await tx
+      .delete(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          keepToken ? ne(sessions.tokenHash, tokenHash(keepToken)) : undefined,
+        ),
+      )
+  })
+}
+
+export async function changeOwnPassword(
+  db: DB,
+  userId: number,
+  input: z.infer<typeof changePasswordInput>,
+  token: string,
+) {
+  const [row] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, userId))
+  if (!row || !(await checkPassword(row.hash, input.current)))
+    throw new AppError(422, "wrong_password", "Senha atual incorreta")
+  await setPassword(db, userId, input.password, token)
 }
