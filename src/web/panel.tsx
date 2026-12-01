@@ -336,7 +336,161 @@ function Fields({
           ))}
         </ol>
       </section>
+
+      {data.legacy && <From1984 legacy={data.legacy} />}
     </>
+  )
+}
+
+type Legacy = NonNullable<TaskDetail["legacy"]>
+const day = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "UTC" })
+const dateOnly = (d: string) => day.format(new Date(`${d}T00:00:00Z`))
+const stamp = (d: string) => when.format(new Date(d))
+const hours = (s: number) => `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`
+const heading = "text-xs font-medium uppercase tracking-wide text-muted"
+
+// Read-only: what the task had in 1984 that Motion has no field for, so nothing is lost in the move.
+function From1984({ legacy: l }: { legacy: Legacy }) {
+  const seconds = l.timeEntries.reduce((sum, t) => sum + (t.seconds ?? 0), 0)
+  const facts: [string, ReactNode][] = [
+    ["Chave", l.key],
+    ["Tipo", l.type],
+    ["Status", l.status.replaceAll("_", " ")],
+    ["Prioridade", l.priority],
+    ["Criada por", l.reporter ?? "—"],
+    ["Responsável", l.assignee ?? "—"],
+    ["Criada em", stamp(l.createdAt)],
+    ["Atualizada em", stamp(l.updatedAt)],
+    ...(l.closedAt ? [["Fechada em", stamp(l.closedAt)] as [string, ReactNode]] : []),
+    ...(l.startDate ? [["Início", dateOnly(l.startDate)] as [string, ReactNode]] : []),
+    ...(l.dueDate ? [["Prazo", dateOnly(l.dueDate)] as [string, ReactNode]] : []),
+    ...(l.estimatedMinutes ? [["Estimativa", hours(l.estimatedMinutes * 60)] as [string, ReactNode]] : []),
+    ...(l.release ? [["Release", `${l.release.version} (${l.release.status})`] as [string, ReactNode]] : []),
+    ...(l.sprint
+      ? [
+          ["Sprint", `${l.sprint.name} · ${dateOnly(l.sprint.startDate)}–${dateOnly(l.sprint.endDate)}`] as [
+            string,
+            ReactNode,
+          ],
+        ]
+      : []),
+    ...(l.labels.length ? [["Labels", l.labels.join(", ")] as [string, ReactNode]] : []),
+  ]
+  return (
+    <section aria-labelledby="from-1984" className="grid gap-4 border-t border-border pt-4">
+      <h3 id="from-1984" className={heading}>
+        Do 1984
+      </h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {facts.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd className="min-w-0 break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {l.subtasks.length > 0 && (
+        <div className="grid gap-2">
+          <h4 className={heading}>
+            Subtarefas ({l.subtasks.filter((s) => s.completed).length}/{l.subtasks.length})
+          </h4>
+          <ul className="grid gap-1 text-sm">
+            {l.subtasks.map((s, i) => (
+              <li key={i} className={s.completed ? "text-muted line-through" : ""}>
+                <span aria-hidden>{s.completed ? "✓ " : "○ "}</span>
+                <span className="sr-only">{s.completed ? "Concluída: " : "Pendente: "}</span>
+                {s.title}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {l.comments.length > 0 && (
+        <div className="grid gap-2">
+          <h4 className={heading}>Comentários ({l.comments.length})</h4>
+          <ol className="grid gap-3">
+            {l.comments.map((c, i) => (
+              <li key={i} className="grid gap-1 rounded-lg bg-surface-2 p-3 text-sm">
+                <span className="text-xs tabular-nums text-muted">
+                  {c.author ?? "Alguém"} · {stamp(c.createdAt)}
+                  {c.updatedAt !== c.createdAt ? " (editado)" : ""}
+                </span>
+                <p className="whitespace-pre-wrap break-words">{c.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {l.timeEntries.length > 0 && (
+        <div className="grid gap-2">
+          <h4 className={heading}>Tempo registrado · {hours(seconds)}</h4>
+          <ul className="grid gap-1.5 text-sm">
+            {l.timeEntries.map((t, i) => (
+              <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>{t.description || "Sem descrição"}</span>
+                <span className="text-xs tabular-nums text-muted">
+                  {t.seconds === null ? "em andamento" : hours(t.seconds)} · {t.author ?? "Alguém"} ·{" "}
+                  {stamp(t.startedAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(l.commits.length > 0 || l.pullRequests.length > 0) && (
+        <div className="grid gap-2">
+          <h4 className={heading}>GitHub</h4>
+          <ul className="grid gap-1.5 text-sm">
+            {l.pullRequests.map((pr) => (
+              <li key={`pr-${pr.number}`}>
+                <a
+                  href={pr.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline-offset-2 hover:underline"
+                >
+                  PR #{pr.number} {pr.title}
+                </a>{" "}
+                <span className="text-xs text-muted">{pr.merged ? "mesclado" : pr.state}</span>
+              </li>
+            ))}
+            {l.commits.map((c) => (
+              <li key={c.sha} className="min-w-0 truncate">
+                <a
+                  href={c.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono text-xs hover:underline"
+                >
+                  {c.sha.slice(0, 7)}
+                </a>{" "}
+                {c.message.split("\n")[0]} <span className="text-xs text-muted">· {c.author}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {l.activity.length > 0 && (
+        <details className="grid gap-2">
+          <summary className={`${heading} cursor-pointer`}>Atividade ({l.activity.length})</summary>
+          <ol className="mt-2 grid gap-1.5 text-sm">
+            {l.activity.map((a, i) => (
+              <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>
+                  {a.actor ?? "Alguém"} {a.text}
+                </span>
+                <span className="text-xs tabular-nums text-muted">{stamp(a.at)}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </section>
   )
 }
 

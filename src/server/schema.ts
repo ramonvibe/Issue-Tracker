@@ -7,6 +7,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -85,6 +86,8 @@ export const projects = pgTable(
     name: text("name").notNull(),
     nextTaskNumber: integer("next_task_number").notNull().default(1),
     ghostsInMetrics: boolean("ghosts_in_metrics").notNull().default(true),
+    // Everything a project brought from another tracker that has no column here (see import-1984.ts).
+    legacy: jsonb("legacy").$type<Record<string, unknown>>(),
     createdAt: createdAt(),
   },
   (t) => [check("projects_name_check", sql`length(${t.name}) between 1 and 80`)],
@@ -109,6 +112,38 @@ export const versions = pgTable(
   ],
 )
 
+type When = string | null
+export type Legacy1984 = {
+  source: "1984"
+  key: string
+  type: string
+  status: string
+  priority: string
+  reporter: string | null
+  assignee: string | null
+  estimatedMinutes: number
+  startDate: When
+  dueDate: When
+  closedAt: When
+  createdAt: string
+  updatedAt: string
+  release: { version: string; name: string; status: string } | null
+  sprint: { name: string; startDate: string; endDate: string } | null
+  labels: string[]
+  subtasks: { title: string; completed: boolean; createdAt: string }[]
+  comments: { author: string | null; body: string; createdAt: string; updatedAt: string }[]
+  timeEntries: {
+    author: string | null
+    startedAt: string
+    endedAt: When
+    seconds: number | null
+    description: string
+  }[]
+  commits: { sha: string; message: string; url: string; author: string; at: When }[]
+  pullRequests: { number: number; title: string; state: string; merged: boolean; url: string }[]
+  activity: { actor: string | null; text: string; at: string }[]
+}
+
 // Fractional-indexing keys compare by byte order; the default collation would sort "a" and "B" wrongly.
 const byteText = customType<{ data: string }>({ dataType: () => 'text collate "C"' })
 
@@ -131,6 +166,8 @@ export const tasks = pgTable(
     position: byteText("position").notNull(),
     versionId: ref("version_id").references(() => versions.id),
     archivedAt: tstz("archived_at"),
+    // Read-only record of a task imported from 1984; shown in the task panel.
+    legacy: jsonb("legacy").$type<Legacy1984>(),
     createdAt: createdAt(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
   },

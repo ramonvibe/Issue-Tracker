@@ -248,6 +248,7 @@ export async function getTask(db: DB, projectId: number, number: number) {
     archivedAt: task.archivedAt,
     createdAt: task.createdAt,
     transitions,
+    legacy: task.legacy, // imported from 1984; null otherwise
   }
 }
 

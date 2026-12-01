@@ -29,6 +29,13 @@
       "when": 1793286491337,
       "tag": "0003_dizzy_unicorn",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796147772600,
+      "tag": "0004_abandoned_praxagora",
+      "breakpoints": true
     }
   ]
 }

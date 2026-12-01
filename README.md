@@ -91,6 +91,22 @@ Atualizar: repita o passo 3 e o `docker compose up -d --build`. Logs: `sudo dock
 sudo docker compose exec db pg_dump -U horizonte horizonte > backup-$(date +%F).sql
 ```
 
+## Importar do 1984
+
+No 1984, gere o export (`make export`, cria `export-1984.json`). No Motion:
+
+```bash
+sudo docker compose exec -T app node src/server/import-1984.ts < export-1984.json
+# fora do Docker: DATABASE_URL=... node src/server/import-1984.ts export-1984.json
+```
+
+- Pessoas são casadas pelo email. Quem falta é criado com senha aleatória: entra pelo "Esqueci minha senha" (ou o admin redefine). Usuários desativados no 1984 não ganham conta; o nome deles fica no histórico.
+- Mantém número, título, descrição, responsável, prazo, datas de criação e atualização, e o histórico de colunas (para as métricas).
+- Status: backlog e todo → A fazer, in_progress e review → Fazendo, done → Feito, canceled → arquivada. Prioridade urgent → alta. Tipo, labels e os status sem coluna (backlog, review, cancelada, urgente) viram tags.
+- Releases publicadas ou canceladas viram versões fechadas; a última em planejamento vira a versão aberta.
+- O resto (quem criou, início, estimativa, sprint, release, subtarefas, comentários, tempo registrado, commits, PRs e atividade) aparece na seção **Do 1984** do painel da task, somente leitura.
+- Roda numa transação só (se falhar, nada entra) e pode ser repetido: projetos já importados são ignorados.
+
 ## Desenvolver
 
 ```bash
