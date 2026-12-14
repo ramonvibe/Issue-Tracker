@@ -17,6 +17,13 @@
   <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
 </p>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/board-dark.webp">
+  <img src="docs/img/board-light.webp" alt="Board do Motion com as colunas A fazer, Fazendo e Concluído, tasks com tags, prioridade e responsável" width="100%">
+</picture>
+
+<p align="center"><i>EN: Real-time issue tracker for small teams. One Kanban per project, versions, cycle-time metrics and a single <code>docker compose up</code> to self-host. Fewest clicks wins.</i></p>
+
 ---
 
 Um Kanban por projeto (A fazer → Fazendo → Concluído), com versões e métricas. Em caso de dúvida, vence a opção com menos cliques, menos campos e menos telas.
